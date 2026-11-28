@@ -15,6 +15,7 @@ import { preloadFonts, worldBounds, unionBounds } from './core/geometry.js';
 import { toSVG, svgToPNG } from './core/export.js';
 import { loadPhases } from './phases.js';
 import { loadLibrary } from './ui/library.js';
+import { tabletButtons, sideSliders } from './ui/tablet.js';
 import { detectMode, goFullscreen, openStart, closeStart, renderLayerStrip, enterIsolation, isoTopBar, isoSheetHeader, filterIsoSections, lensPopover, Iso, Strip } from './ui/shell.js';
 
 const app = new App();
@@ -76,7 +77,7 @@ function buildUI() {
   const propsB = btn('props', 'الخصائص', () => toggleDrawer('props'), { class: 'mobile-only', iconOnly: true });
   const layersB = btn('layers', 'الطبقات', () => toggleDrawer('layers'), { class: 'mobile-only layersbtn', iconOnly: true });
   let lensB;
-  lensB = btn('lens', 'عدسة', () => lensPopover(lensB, canvas, stage), { class: 'mobile-only', iconOnly: true, title: 'التكبير والتصغير وملاءمة الشاشة' });
+  lensB = btn('lens', 'عدسة', () => lensPopover(lensB, canvas, stage), { class: 'touch-only', iconOnly: true, title: 'التكبير والتصغير وملاءمة الشاشة' });
   const catbar = h('nav', { class: 'catbar', 'aria-label': 'قوائم الأدوات' });
 
   const top = h('header', { class: 'topbar' },
@@ -89,6 +90,7 @@ function buildUI() {
       btn('zoomOut', 'تصغير', () => zoomBy(1 / 1.25), { iconOnly: true, class: 'ghost' }), zoomLbl,
       btn('zoomIn', 'تكبير', () => zoomBy(1.25), { iconOnly: true, class: 'ghost' })),
     btn('fit', 'ملاءمة الشاشة', () => canvas.fit(), { iconOnly: true, class: 'fitbtn' }),
+    ...tabletButtons(app, { enterIsolation }),
     installB, propsB, layersB,
     btn('export', 'تصدير', () => exportDialog(app), { class: 'primary', iconOnly: true }));
 
@@ -100,7 +102,7 @@ function buildUI() {
     h('div', { class: 'tabs mobile-only' },
       h('button', { type: 'button', 'data-tab': 'props', onClick: () => toggleDrawer('props', true) }, 'الخصائص'),
       h('button', { type: 'button', 'data-tab': 'layers', onClick: () => toggleDrawer('layers', true) }, 'الطبقات'),
-      btn('close', 'إغلاق', () => toggleDrawer(null), { iconOnly: true, class: 'ghost small' })),
+      btn('close', 'إغلاق', () => { if (document.body.classList.contains('tablet')) { document.body.classList.add('sidefold'); app.settings.sideFold = true; app.saveSettings?.(); setTimeout(() => canvas.draw(), 220); } else toggleDrawer(null); }, { iconOnly: true, class: 'ghost small' })),
     h('div', { class: 'pane pane-props' }, props),
     h('div', { class: 'pane pane-layers' }, h('h3', { class: 'laptop-only' }, 'الطبقات'), layers));
   const toolrow = h('nav', { class: 'toolrow', 'aria-label': 'الأدوات' });
@@ -110,6 +112,7 @@ function buildUI() {
 
   canvas = new Canvas(app, stage, TOOLS);
   window.midad.canvas = canvas;
+  sideSliders(app, stage);
   // isolation page: its own top bar (✕ undo redo lens hand select ✓)
   root.prepend(isoTopBar(app, canvas, stage));
   setIsoHook((a, it) => (document.body.classList.contains('mobile') ? enterIsolation(a, it) : false));

@@ -112,7 +112,7 @@ export const PenTool = {
     cv.drawOverlay();
     if (!d) return;
     const color = app.settings.penColor || '#1b1b1b';
-    const o = pathObject(d, { name: 'كتابة يدوية', style: { fills: [{ type: 'solid', color, opacity: 1 }], strokes: [], opacity: 1 } });
+    const o = pathObject(d, { name: 'كتابة يدوية', style: { fills: [{ type: 'solid', color, opacity: app.settings.penOpacity ?? 1 }], strokes: [], opacity: 1 } });
     app.add(o, { select: false });
     app.commit('كتابة يدوية');
     app.render();
@@ -121,7 +121,7 @@ export const PenTool = {
   overlay(cv) {
     if (!this.pts) return '';
     const d = strokeRawD(this.pts, this.opts(cv.app));
-    return `<path class="penpreview" fill="${cv.app.settings.penColor || '#1b1b1b'}" d="${transformD(d, V(cv))}"/>`;
+    return `<path class="penpreview" fill="${cv.app.settings.penColor || '#1b1b1b'}" fill-opacity="${cv.app.settings.penOpacity ?? 1}" d="${transformD(d, V(cv))}"/>`;
   },
 };
 

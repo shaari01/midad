@@ -258,7 +258,9 @@ export class Canvas {
       // right button: leave it to the context menu (it selects what is under the pointer)
       if (e.button === 2) return;
       // middle mouse / space / pan tool → pan
-      if (e.button === 1 || this.spaceDown || this.app.tool === 'pan') {
+      // S Pen option: the pen draws, a finger only pans (two fingers still zoom)
+      const fingerPans = this.app.settings.penOnly && e.pointerType === 'touch' && this.app.tool !== 'select';
+      if (e.button === 1 || this.spaceDown || this.app.tool === 'pan' || fingerPans) {
         this.drag = { kind: 'pan', sx: ev.sx, sy: ev.sy, tx: this.tx, ty: this.ty };
         return;
       }

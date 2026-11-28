@@ -788,3 +788,69 @@ scenarios.push({
     expect(!(await page.evaluate(() => document.body.classList.contains('isolate'))), 'back did not leave isolation');
   },
 });
+
+scenarios.push({
+  phase: 9, id: 'tablet', name: 'كلمة: واجهة التابلت (لوحة جانبية تُطوى، لون عائم، منزلقان جانبيان، S Pen، عزل اختياري)', viewports: ['tablet'],
+  async run({ page, expect, shot }) {
+    await fresh(page);
+    const a = await addText(page, 'كلمة');
+    await page.evaluate((id) => window.midad.app.select(id), a);
+    const top = await page.evaluate(() => { const t = document.querySelector('.topbar'); return t.scrollWidth - t.clientWidth; });
+    expect(top <= 0, `top bar overflows by ${top}px`);
+    expect(await page.locator('.catslot .catbar .btn').count() === 7, 'tabs on top');
+    expect(await page.locator('.toolbar .btn .lbl:visible').count() > 2, 'tool column needs short names');
+    // side: tabs, then fold with one tap
+    await page.locator('.side .tabs [data-tab="layers"]').tap();
+    expect(!(await page.locator('.pane-props').isVisible()) && await page.locator('.pane-layers').isVisible(), 'layers tab');
+    await page.locator('.side .tabs [data-tab="props"]').tap();
+    await page.locator('.topbar .btn[title^="إظهار أو طي"]').tap();
+    expect(!(await page.locator('aside.side').isVisible()), 'side did not fold');
+    await page.locator('.topbar .btn[title^="إظهار أو طي"]').tap();
+    expect(await page.locator('aside.side').isVisible(), 'side did not reopen');
+    // floating colour panel: drag it, pick a swatch
+    await page.locator('.topbar .btn[title="لوحة لون عائمة"]').tap();
+    const fp = page.locator('.floatpanel[data-id="color"]');
+    const b0 = await fp.boundingBox();
+    await page.mouse.move(b0.x + 60, b0.y + 15); await page.mouse.down(); await page.mouse.move(b0.x - 100, b0.y + 215, { steps: 5 }); await page.mouse.up();
+    const b1 = await fp.boundingBox();
+    expect(Math.abs(b1.y - b0.y - 200) < 4, 'floating panel did not move');
+    await fp.locator('.fpsw').nth(2).tap();
+    expect((await doc(page)).objects[0].style.fills[0].color === '#E6B422', 'swatch did not colour the layer');
+    await shot('color');
+    await fp.locator('.fphead .btn').tap();
+    expect(!(await fp.count()), 'floating panel did not close');
+    // side sliders for the pen
+    await page.evaluate(() => window.midad.app.setTool('pen'));
+    await page.waitForSelector('.sidesliders .vstrack');
+    expect(await page.locator('.sidesliders .vstrack').count() === 2, 'size and opacity sliders');
+    const w0 = await page.evaluate(() => window.midad.app.settings.penWidth ?? 14);
+    const tb = await page.locator('.sidesliders .vstrack').first().boundingBox();
+    await page.mouse.move(tb.x + 13, tb.y + 120); await page.mouse.down(); await page.mouse.move(tb.x + 13, tb.y + 40, { steps: 4 }); await page.mouse.up();
+    expect(await page.evaluate(() => window.midad.app.settings.penWidth) > w0 + 20, 'size slider did not change the pen width');
+    await shot('sliders');
+    // S Pen: pen draws, finger only pans
+    await page.locator('.topbar .btn[title^="S Pen"]').tap();
+    const n0 = (await doc(page)).objects.length;
+    const st = await page.locator('#canvas').boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const tx0 = await page.evaluate(() => window.midad.canvas.tx);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: st.x + 300, y: st.y + 400, id: 1 }] });
+    for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: st.x + 300 + i * 20, y: st.y + 400, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect((await doc(page)).objects.length === n0, 'finger drew while "pen only" is on');
+    expect(Math.abs(await page.evaluate(() => window.midad.canvas.tx) - tx0 - 100) < 3, 'finger did not pan');
+    for (const [type, dx] of [['mousePressed', 0], ['mouseMoved', 40], ['mouseMoved', 80], ['mouseReleased', 80]]) {
+      await cdp.send('Input.dispatchMouseEvent', { type, x: st.x + 300 + dx, y: st.y + 500, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen', force: 0.6 });
+    }
+    expect((await doc(page)).objects.length === n0 + 1, 'pen did not draw');
+    await page.locator('.topbar .btn[title^="S Pen"]').tap();
+    // optional isolation
+    await page.evaluate((id) => { const { app } = window.midad; app.setTool('select'); app.select(id); }, a);
+    await page.locator('.topbar .btn[title^="عزل الطبقة"]').tap();
+    await page.waitForSelector('body.isolate .isotop');
+    expect(await page.locator('#props .psec:visible').count() > 3, 'whole-layer isolation should keep every setting');
+    await shot('isolate');
+    await page.locator('.isook').tap();
+    expect(!(await page.evaluate(() => document.body.classList.contains('isolate'))), '✓ did not leave');
+  },
+});

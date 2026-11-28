@@ -472,3 +472,45 @@ body.isolate.mobile .side { height: 40%; }
 body.tablet .toolbar .btn, body.tablet .catbar .btn, body.tablet .topbar .btn { min-height: 44px; min-width: 44px; }
 body.tablet .mobile-only.btn { display: none; }
 .psec[hidden], #props [hidden] { display: none !important; }
+
+/* ============================== spec v2: tablet (Procreate) ============================== */
+.tablet-only { display: none !important; }
+body.tablet .tablet-only { display: inline-flex !important; }
+body.mobile .wide-only { display: none !important; }
+body.tablet { --tb: 72px; --side: 300px; }
+body.tablet .toolbar .btn .lbl { display: block; font-size: 10.5px; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.tablet .toolbar .btn { min-height: 52px; }
+body.tablet .side .tabs { display: flex !important; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+body.tablet .side .tabs button[data-tab] { flex: 1; min-height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; font-size: 14px; }
+body.tablet .side .tabs button.on { background: var(--accent); color: var(--accent-ink); }
+body.tablet[data-drawer=props] .pane-layers { display: none; }
+body.tablet[data-drawer=layers] .pane-props { display: none; }
+body.tablet[data-drawer=layers] .pane-layers { flex: 1; }
+body.sidefold:not(.mobile) .side { display: none; }
+body.sidefold:not(.mobile) .topbar [aria-label="طي اللوحة الجانبية"] { color: var(--muted); }
+body.tablet.isolate .isotop .btn { min-width: 44px; min-height: 44px; }
+body.tablet .catslot .catbar .btn { min-width: 56px; }
+body.tablet .catslot .catbar .btn .lbl { display: block; font-size: 10.5px; }
+
+/* floating panels */
+.floatpanel { position: fixed; z-index: 44; width: 240px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden; }
+.fphead { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px; background: var(--panel2); cursor: grab; touch-action: none; }
+.fphead b { font-size: 13.5px; padding-inline-start: 6px; }
+.fpbody { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.fpbody input[type=color] { width: 100%; height: 90px; border: 0; padding: 0; background: none; border-radius: 10px; cursor: pointer; }
+.fpswatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.fpsw { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+
+/* Procreate-style side sliders */
+.sidesliders { position: absolute; inset-inline-start: 8px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 18px; padding: 10px 6px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 14px; }
+.sidesliders[hidden] { display: none; }
+.vslider { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.vslider small { font-size: 11px; color: var(--muted); }
+.vstrack { position: relative; width: 26px; height: 150px; border-radius: 13px; background: var(--panel2); touch-action: none; cursor: ns-resize; overflow: visible; }
+.vsfill { position: absolute; inset-inline: 0; bottom: 0; border-radius: 13px; background: color-mix(in srgb, var(--accent) 45%, transparent); pointer-events: none; }
+.vsknob { position: absolute; inset-inline: 2px; height: 18px; border-radius: 9px; background: var(--accent); box-shadow: 0 2px 6px rgba(0,0,0,.4); pointer-events: none; }
+.touch-only { display: none !important; }
+body.mobile .touch-only, body.tablet .touch-only { display: inline-flex !important; }
+body.tablet .zoombox, body.tablet .brand .pname, body.tablet .topbar .fitbtn { display: none !important; }
+body.tablet .topbar { gap: 0; overflow-x: auto; scrollbar-width: none; }
+body.tablet .topbar .btn { min-width: 42px; }

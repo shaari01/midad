@@ -193,7 +193,7 @@ export function enterIsolation(app, it) {
   if (app.pending) app.applyPreview();
   app.commit();
   Iso.active = {
-    label: it.label, sections: it.iso || [], snap: app.lastSnap, sel: app.selection.slice(),
+    label: it.label, sections: it.iso === null ? null : (it.iso || []), snap: app.lastSnap, sel: app.selection.slice(),
     undoLen: app.undoStack.length, prevTool: app.tool,
   };
   app.iso = Iso.active;
@@ -282,6 +282,7 @@ export function filterIsoSections(app, host) {
   const secs = [...host.querySelectorAll('.psec')];
   secs.forEach((x) => { x.hidden = false; });
   if (!a) return;
+  if (a.sections === null) return; // whole-layer isolation (tablet): every setting stays
   const keep = (a.sections || []).map((t) => tr(t));
   const match = (x) => { const t = x.querySelector('h3')?.textContent || ''; return keep.some((k) => t.startsWith(k)); };
   if (!keep.length) { secs.forEach((x) => { x.hidden = true; }); return; }
