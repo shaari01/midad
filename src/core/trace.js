@@ -117,7 +117,7 @@ export function traceLoops(mask, w, h) {
 const polyArea = (q) => { let a = 0; for (let i = 0; i < q.length; i++) { const p = q[i], r = q[(i + 1) % q.length]; a += p[0] * r[1] - r[0] * p[1]; } return a / 2; };
 
 /** Douglas–Peucker on an open run of points. */
-function dp(pts, tol) {
+export function dp(pts, tol) {
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
   const st = [[0, pts.length - 1]];
   while (st.length) {

@@ -1,7 +1,7 @@
 // File menu: projects, open/save, import, export, send to the animation app.
 import { h, btn, openSheet, closeSheet, toast, pickFile, field, select } from './dom.js';
 import { Store, sendToAnimation } from '../core/store.js';
-import { toSVG, toSimpleSVG, svgToPNG, svgToPDF, projectFile, parseProjectFile, download, exportBounds } from '../core/export.js';
+import { toSVG, toSimpleSVG, svgToPNG, svgToJPG, svgToGIF, svgToPDF, projectFile, parseProjectFile, download, exportBounds } from '../core/export.js';
 import { pathObject, imageObject, uid, translate, scaleM, mul, defaultStyle } from '../core/model.js';
 import { P, itemD, preloadFonts } from '../core/geometry.js';
 import { listFonts } from '../core/fonts.js';
@@ -149,6 +149,8 @@ export function exportDialog(app) {
       if (kind === 'svg') download(new Blob([toSVG(app.doc, opts)], { type: 'image/svg+xml' }), fname(app, 'svg'));
       if (kind === 'svg-simple') download(new Blob([toSimpleSVG(app.doc, opts)], { type: 'image/svg+xml' }), fname(app, 'svg'));
       if (kind === 'png') { toast('جارٍ إنشاء الصورة…'); download(await svgToPNG(toSVG(app.doc, { ...opts, background: st.bg }), st.size), fname(app, 'png')); }
+      if (kind === 'jpg') { toast('جارٍ إنشاء الصورة…'); download(await svgToJPG(toSVG(app.doc, { ...opts, background: true }), st.size, app.doc.background || '#ffffff'), fname(app, 'jpg')); }
+      if (kind === 'gif') { toast('جارٍ إنشاء GIF…'); download(await svgToGIF(toSVG(app.doc, { ...opts, background: false }), Math.min(st.size, 2000)), fname(app, 'gif')); }
       if (kind === 'pdf') { toast('جارٍ إنشاء PDF…'); download(await svgToPDF(toSVG(app.doc, opts)), fname(app, 'pdf')); }
       toast('تم التصدير');
     } catch (e) { console.error(e); toast('تعذّر التصدير: ' + (e.message || e), 'error'); }
@@ -163,6 +165,8 @@ export function exportDialog(app) {
       btn('export', 'SVG كامل', () => run('svg')),
       btn('export', 'SVG مبسّط (للبرامج القديمة)', () => run('svg-simple')),
       btn('image', 'PNG شفاف', () => run('png')),
+      btn('image', 'JPG بخلفية', () => run('jpg')),
+      btn('gif', 'GIF شفاف', () => run('gif')),
       btn('export', 'PDF متجهي', () => run('pdf'))),
     field('عرض PNG الأطول (بكسل)', sizeIn),
     h('p', { class: 'hint' }, `اللوحة ${b.w}×${b.h}. «SVG مبسّط» يحوّل كل عنصر إلى مسار واحد بلون واحد ليُفتح في Illustrator القديم وCorelDRAW بلا مشاكل. PDF لا يدعم الظل والتوهج.`)), { wide: false });

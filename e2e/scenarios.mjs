@@ -926,3 +926,105 @@ scenarios.push({
     await shot('laptop');
   },
 });
+
+const addPath = (page, d, props = {}) => page.evaluate(([dd, p]) => {
+  const { app } = window.midad;
+  const o = { id: 'p' + Math.random().toString(36).slice(2), type: 'path', name: 'شكل', visible: true, locked: false, d: dd, m: [1, 0, 0, 1, 0, 0], style: { fills: [{ type: 'solid', color: '#1b1b1b', opacity: 1 }], strokes: [], opacity: 1, shadow: null, glow: null, extrude: null, contour: null }, ...p };
+  app.add(o); app.commit('test'); return o.id;
+}, [d, props]);
+const bounds = (page, id) => page.evaluate((i) => { const { app, canvas } = window.midad; app.select(i); return canvas.selectionBounds(); }, id);
+
+scenarios.push({
+  phase: 11, id: 'tools4', name: 'كلمة: الأدوات الجديدة (محاذاة، تخشين، داخل شكل، تطويع، تشويه بالفرشاة، منظور، GIF شفاف، نسخ المظهر)', viewports: ['laptop', 'phone'],
+  async run({ page, vp, expect, shot }) {
+    await fresh(page);
+    // align to the artboard
+    const t = await addText(page, 'كلمة');
+    await page.evaluate((i) => window.midad.app.select(i), t);
+    await page.evaluate(() => { const { app } = window.midad; app.settings.alignToBoard = true; });
+    if (vp === 'phone') await page.evaluate(() => window.midad.toggleDrawer('props', true));
+    await page.locator('#props .psec:has(h3:text-is("محاذاة")) button[title="يمين"]').click();
+    let b = await bounds(page, t);
+    expect(Math.abs(b.x + b.w - 1080) < 1, `align right: ${b.x + b.w}`);
+    await page.locator('#props .psec:has(h3:text-is("محاذاة")) button[title="منتصف"]').click();
+    b = await bounds(page, t);
+    expect(Math.abs(b.y + b.h / 2 - 540) < 1, 'align middle');
+    if (vp === 'phone') await closeDrawer(page, vp);
+    // roughen a circle with preview, then ✓
+    const c = await addPath(page, 'M340,540 A200,200 0 1 0 740,540 A200,200 0 1 0 340,540 Z');
+    await page.evaluate((i) => window.midad.app.select(i), c);
+    if (vp === 'phone') await page.evaluate(() => window.midad.toggleDrawer('props', true));
+    const rs = page.locator('#props .psec:has(h3:text-is("تخشين")) input[type=number]');
+    await rs.fill('70'); await rs.press('Enter');
+    await page.waitForSelector('.pvbar:not([hidden])');
+    if (vp === 'phone') await closeDrawer(page, vp);
+    await page.locator('.pvbar .pvok').click();
+    const rd = (await doc(page)).objects.find((o) => o.id === c).d;
+    expect(!/[CcAaQq]/.test(rd), 'roughen left curves');
+    // envelope: text + shape
+    await page.evaluate(([a, b2]) => window.midad.app.select([a, b2]), [t, c]);
+    if (vp === 'phone') await page.evaluate(() => window.midad.toggleDrawer('props', true));
+    await page.locator('#props .btn').filter({ hasText: 'طوّع النص في الشكل' }).click();
+    if (vp === 'phone') await closeDrawer(page, vp);
+    await page.locator('.pvbar .pvok').click();
+    let d = await doc(page);
+    expect(d.objects.some((o) => o.name?.includes('مطوّع')) && d.objects.find((o) => o.id === c).visible === false, 'envelope');
+    await shot('envelope');
+    await page.keyboard.press('Control+z');
+    // text inside a shape
+    await page.evaluate(() => { const { app } = window.midad; const o = app.doc.objects.find((x) => x.type === 'text'); o.text = 'بسم الله الرحمن الرحيم الحمد لله رب العالمين'; app.commit('t'); });
+    await page.evaluate(([a, b2]) => { const { app } = window.midad; app.doc.objects.find((o) => o.id === b2).visible = true; app.select([a, b2]); }, [t, c]);
+    if (vp === 'phone') await page.evaluate(() => window.midad.toggleDrawer('props', true));
+    await page.locator('#props .btn').filter({ hasText: 'اكتب داخل الشكل' }).click();
+    if (vp === 'phone') await closeDrawer(page, vp);
+    await page.locator('.pvbar .pvok').click();
+    d = await doc(page);
+    const g = d.objects.find((o) => o.type === 'group' && o.name === 'نص داخل شكل');
+    expect(g && g.children.length >= 2, 'text inside shape lines');
+    const gb = await bounds(page, g.id), cb = await bounds(page, c);
+    expect(gb.x >= cb.x - 1 && gb.x + gb.w <= cb.x + cb.w + 1 && gb.y >= cb.y - 1 && gb.y + gb.h <= cb.y + cb.h + 1, 'text spills out of the shape');
+    await shot('inside');
+    await page.evaluate((i) => { const { app } = window.midad; app.doc.objects.find((o) => o.id === i).visible = true; app.commit('show'); }, c);
+    // distort brush (bloat) on the circle
+    await page.evaluate((i) => { const { app } = window.midad; app.select(i); app.setTool('distort'); }, c);
+    const before = await bounds(page, c);
+    const [sx, sy] = await screenOf(page, before.x + before.w, before.y + before.h / 2);
+    await page.mouse.move(sx - 5, sy); await page.mouse.down();
+    for (let i = 0; i < 12; i++) await page.mouse.move(sx - 5 + (i % 2), sy + (i % 3), { steps: 1 });
+    await page.waitForTimeout(600);
+    await page.mouse.up();
+    const after = await bounds(page, c);
+    expect(after.w > before.w + 2, `bloat did not grow the shape ${before.w} → ${after.w}`);
+    await page.evaluate(() => window.midad.app.setTool('select'));
+    // copy / paste appearance (laptop right-click)
+    if (vp === 'laptop') {
+      await page.evaluate((i) => { const { app } = window.midad; app.doc.objects.find((o) => o.id === i).style.fills[0].color = '#ff0000'; app.commit('c'); }, c);
+      const cb2 = await bounds(page, c);
+      const [cx, cy] = await screenOf(page, cb2.x + cb2.w / 2, cb2.y + cb2.h / 2);
+      await page.mouse.click(cx, cy, { button: 'right' });
+      await page.locator('.ctxmenu .cmi').filter({ hasText: 'نسخ المظهر' }).click();
+      const t2 = await addText(page, 'خط');
+      await page.evaluate((i) => window.midad.app.select(i), t2);
+      const tb = await bounds(page, t2);
+      const [tx, ty] = await screenOf(page, tb.x + tb.w / 2, tb.y + tb.h / 2);
+      await page.mouse.click(tx, ty, { button: 'right' });
+      await page.locator('.ctxmenu .cmi').filter({ hasText: 'لصق المظهر' }).click();
+      expect((await doc(page)).objects.find((o) => o.id === t2).style.fills[0].color === '#ff0000', 'paste appearance');
+    }
+    // perspective 2 and 3 points
+    await page.evaluate(() => { const { app } = window.midad; app.select([]); app.settings.persp = true; app.settings.perspMode = 3; window.midad.canvas.draw(); });
+    expect((await page.evaluate(() => document.querySelector('#canvas').innerHTML.match(/e08a1e/g)?.length || 0)) > 0, 'perspective grid not drawn');
+    await shot('persp');
+    await page.evaluate(() => { const { app } = window.midad; app.settings.persp = false; window.midad.canvas.draw(); });
+    // transparent GIF and JPG
+    await page.evaluate(() => window.midad.app.select([]));
+    await page.keyboard.press('Control+e');
+    let f = await download(page, () => page.locator('.sheet button', { hasText: 'GIF شفاف' }).click());
+    expect(f.data.slice(0, 6).toString() === 'GIF89a', 'not a GIF');
+    // graphic control extension with the transparency flag
+    const i = f.data.indexOf(Buffer.from([0x21, 0xf9, 0x04]));
+    expect(i > 0 && (f.data[i + 3] & 1) === 1, 'GIF is not transparent');
+    f = await download(page, () => page.locator('.sheet button', { hasText: 'JPG بخلفية' }).click());
+    expect(f.data[0] === 0xff && f.data[1] === 0xd8, 'not a JPG');
+  },
+});

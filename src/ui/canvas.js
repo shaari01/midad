@@ -112,11 +112,27 @@ export class Canvas {
     const sw = 1 / this.z;
     let persp = '';
     if (s.persp) {
-      // one-point perspective: horizon at 40%, vanishing point in the middle
-      const vx = W / 2, vy = H * (s.perspHorizon ?? 0.4);
+      // horizon at 40% (adjustable); one, two or three vanishing points
+      const n = s.perspMode || 1;
+      const vy = H * (s.perspHorizon ?? 0.4);
       let d = `M0,${vy} L${W},${vy} `;
-      for (let i = -12; i <= 12; i++) { const x = vx + (i * W) / 8; d += `M${vx},${vy} L${x},${H} `; }
-      for (let k = 1; k <= 10; k++) { const t = Math.pow(k / 10, 2); const y = vy + (H - vy) * t; d += `M0,${y} L${W},${y} `; }
+      const fan = (vx, vy0, count, spread) => { for (let i = -count; i <= count; i++) { const a = (i / count) * spread; d += `M${vx},${vy0} L${vx + Math.cos(a) * W * 4 * Math.sign(W / 2 - vx || 1)},${vy0 + Math.sin(a) * W * 4} `; } };
+      if (n === 1) {
+        const vx = W / 2;
+        for (let i = -12; i <= 12; i++) { const x = vx + (i * W) / 8; d += `M${vx},${vy} L${x},${H} M${vx},${vy} L${x},0 `; }
+        for (let k = 1; k <= 10; k++) { const t = Math.pow(k / 10, 2); const y = vy + (H - vy) * t; d += `M0,${y} L${W},${y} `; }
+      } else {
+        // two points on the horizon, outside the artboard
+        fan(-W * 0.35, vy, 9, 1.0);
+        fan(W * 1.35, vy, 9, 1.0);
+        if (n === 3) {
+          // third point far below: verticals converge
+          const vx3 = W / 2, vy3 = H * 2.2;
+          for (let i = -10; i <= 10; i++) d += `M${vx3},${vy3} L${vx3 + (i * W) / 7},${-H} `;
+        } else {
+          for (let i = 0; i <= 10; i++) { const x = (i * W) / 10; d += `M${x},0 L${x},${H} `; }
+        }
+      }
       persp = `<path d="${d}" fill="none" stroke="#e08a1e" stroke-opacity=".55" stroke-width="${sw}" style="pointer-events:none"/>`;
     }
     if (!s.grid) { this.gridG.innerHTML = persp ? `<svg overflow="hidden" width="${W}" height="${H}">${persp}</svg>` : ''; return; }

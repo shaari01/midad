@@ -69,6 +69,49 @@ export async function svgToPNG(svg, longSide = 4000) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** Draw an SVG into a canvas whose longest side is longSide px. */
+export async function svgToCanvas(svg, longSide = 2000) {
+  const m = svg.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/);
+  const w = m ? +m[3] : 1000, h = m ? +m[4] : 1000;
+  const k = longSide / Math.max(w, h);
+  const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+  const sized = svg.replace(/(<svg[^>]*?)width="[\d.]+" height="[\d.]+"/, `$1width="${W}" height="${H}"`);
+  const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('تعذّر تحويل الرسم إلى صورة')); img.src = url; });
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    canvas.getContext('2d').drawImage(img, 0, 0, W, H);
+    return canvas;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** JPG always has a background (the artboard colour, or white). */
+export async function svgToJPG(svg, longSide, bg = '#ffffff') {
+  const src = await svgToCanvas(svg, longSide);
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0);
+  return await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+}
+
+/** GIF with a transparent background (one-bit alpha, up to 255 colours). */
+export async function svgToGIF(svg, longSide = 1200) {
+  const { GIFEncoder, quantize, applyPalette } = await import('gifenc');
+  const c = await svgToCanvas(svg, longSide);
+  const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  const palette = quantize(data, 256, { format: 'rgba4444', oneBitAlpha: true, clearAlpha: true, clearAlphaThreshold: 127 });
+  const index = applyPalette(data, palette, 'rgba4444');
+  let tIndex = palette.findIndex((p) => p[3] === 0);
+  const gif = GIFEncoder();
+  gif.writeFrame(index, c.width, c.height, { palette, transparent: tIndex >= 0, transparentIndex: Math.max(0, tIndex) });
+  gif.finish();
+  return new Blob([gif.bytes()], { type: 'image/gif' });
+}
+
 export async function svgToPDF(svg) {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]);
   const m = svg.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/);

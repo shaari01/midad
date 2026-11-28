@@ -61,7 +61,7 @@ export function mapper(mode, a, b, mesh) {
 }
 
 /** Densely sample each contour keeping original corners. */
-function sampleContours(d, step) {
+export function sampleContours(d, step) {
   const it = toItem(d);
   const kids = it.className === 'CompoundPath' ? it.children : [it];
   const out = [];

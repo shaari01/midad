@@ -510,7 +510,7 @@ export function glyphSVG(fh, gid, size = 56) {
   return `<svg viewBox="${b.x - pad} ${b.y - pad} ${s + pad * 2} ${s + pad * 2}" width="${size}" height="${size}"><path d="${d}" fill="currentColor"/></svg>`;
 }
 
-export async function openGlyphs(app) {
+export async function openGlyphs(app, host = null) {
   const sel = app.one;
   const fontId = (sel && (sel.fontId)) || app.lastTextProps?.fontId || 'amiri';
   const fh = await ensureFont(fontId);
@@ -552,9 +552,10 @@ export async function openGlyphs(app) {
     h('button', { type: 'button', class: 'chip on', onClick: (e) => { mode = 'letter'; tabs.querySelectorAll('.chip').forEach((c) => c.classList.remove('on')); e.currentTarget.classList.add('on'); chips.hidden = false; draw(); } }, 'أشكال الحرف'),
     h('button', { type: 'button', class: 'chip', onClick: (e) => { mode = 'marks'; tabs.querySelectorAll('.chip').forEach((c) => c.classList.remove('on')); e.currentTarget.classList.add('on'); chips.hidden = true; draw(); } }, 'الحركات'),
     h('button', { type: 'button', class: 'chip', onClick: (e) => { mode = 'all'; tabs.querySelectorAll('.chip').forEach((c) => c.classList.remove('on')); e.currentTarget.classList.add('on'); chips.hidden = true; draw(); } }, `كل أشكال الخط (${total})`));
-  openSheet(`حروف الخط كأشكال — ${fontInfo(fontId).name}`, h('div', { class: 'glyphs' },
-    h('p', { class: 'hint' }, 'المس شكلًا لإدراجه في اللوحة كشكل متجهي قابل للتعديل والدمج. الخط المستعمل هو خط النص المحدد (أو آخر خط استعملته).'),
-    tabs, chips, grid, pager), { wide: true });
+  const body = h('div', { class: 'glyphs' },
+    h('p', { class: 'hint' }, host ? `${fontInfo(fontId).name}: المس شكلًا لإدراجه كشكل قابل للتعديل.` : 'المس شكلًا لإدراجه في اللوحة كشكل متجهي قابل للتعديل والدمج. الخط المستعمل هو خط النص المحدد (أو آخر خط استعملته).'),
+    tabs, chips, grid, pager);
+  if (host) { host.innerHTML = ''; host.append(body); } else openSheet(`حروف الخط كأشكال — ${fontInfo(fontId).name}`, body, { wide: true });
   chips.firstChild?.classList.add('on');
   draw();
 }

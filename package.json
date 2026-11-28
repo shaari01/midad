@@ -12,6 +12,7 @@
   },
   "license": "ISC",
   "dependencies": {
+    "gifenc": "^1.0.3",
     "harfbuzzjs": "^1.6.4",
     "idb-keyval": "^6.3.0",
     "jspdf": "^4.2.1",

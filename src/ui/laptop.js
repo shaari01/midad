@@ -226,7 +226,7 @@ export function statusBar(app, canvas, stage, zoomTo) {
 }
 
 /* ------------------------------ docked panels ------------------------------ */
-const PANELS = [['props', 'الخصائص'], ['layers', 'الطبقات'], ['history', 'السجل'], ['nav', 'خريطة التنقل']];
+const PANELS = [['props', 'الخصائص'], ['layers', 'الطبقات'], ['history', 'السجل'], ['nav', 'خريطة التنقل'], ['glyphs', 'الرموز (Glyphs)']];
 function togglePanel(app, id, force) {
   const p = (app.settings.panels ||= {});
   const st = (p[id] ||= {});
@@ -253,7 +253,23 @@ export function dockPanels(app, canvas, stage, side) {
   };
   const dHist = wrap('history', 'السجل', hist);
   const dNav = wrap('nav', 'خريطة التنقل', nav);
-  side.append(dHist, dNav);
+  const glyphBox = h('div', { class: 'glyphdock' });
+  if (!app.settings.panels?.glyphs) ((app.settings.panels ||= {}).glyphs = { closed: true });
+  const dGly = wrap('glyphs', 'الرموز (Glyphs)', glyphBox);
+  // laptop: properties and layers in one column, history / navigator / glyphs in a second
+  const colA = h('div', { class: 'sidecol sidecolA' }, ...[...side.children]);
+  const colB = h('div', { class: 'sidecol sidecolB' }, dHist, dNav, dGly);
+  side.append(colA, colB);
+  let gFont = null;
+  const drawGlyphs = () => {
+    if (!isLaptop() || dGly.classList.contains('closed')) return;
+    const f = app.one?.fontId || app.lastTextProps?.fontId || 'amiri';
+    if (f === gFont && glyphBox.children.length) return;
+    gFont = f;
+    import('../phase6.js').then((m) => m.openGlyphs(app, glyphBox));
+  };
+  dGly.querySelector('.dockhead').addEventListener('click', () => setTimeout(drawGlyphs, 0));
+  app.on('selection', drawGlyphs);
   // properties and layers get the same folding heads (laptop only)
   for (const [id, label, pane] of [['props', 'الخصائص', props], ['layers', 'الطبقات', layers]]) {
     const closed = !!app.settings.panels?.[id]?.closed;

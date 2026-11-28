@@ -279,7 +279,7 @@ export function renderLayers(app, host) {
       const fin = () => { o.name = inp.value.trim() || o.name; app.commit('إعادة تسمية'); app.render({ panels: true }); };
       inp.addEventListener('blur', fin); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
     });
-    const li = h('li', { class: `layer ${sel ? 'sel' : ''} ${o.visible === false ? 'hidden' : ''}`, 'data-id': o.id },
+    const li = h('li', { class: `layer ${sel ? 'sel' : ''} ${o.visible === false ? 'lhidden' : ''}`, 'data-id': o.id },
       h('span', { class: 'grip', title: 'اسحب لتغيير الترتيب' }, icon('grip', 22)),
       h('span', { class: 'ltype' }, icon({ text: 'text', path: 'nodes', letters: 'explode', image: 'image', group: 'group', kufi: 'kufi' }[o.type] || 'square', 20)),
       name,

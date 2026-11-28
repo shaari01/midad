@@ -106,6 +106,7 @@ export function catItems(app, cat) {
       act('flipV', 'قلب رأسي', 'قلب المحدد أعلى/أسفل', () => flip(app, 'y'), { disabled: !hasSel }),
       act('front', 'تقديم للأمام', 'إلى أعلى الكل (Ctrl+])', () => app.arrange('top'), { disabled: !hasSel }),
       act('back', 'إرجاع للخلف', 'إلى أسفل الكل (Ctrl+[)', () => app.arrange('bottom'), { disabled: !hasSel }),
+      act('alignCH', 'محاذاة', 'محاذاة العنصر مع اللوحة أو مع عنصر آخر، وتوزيع متساوٍ', () => showSection(app, 'محاذاة'), { disabled: !hasSel }),
       act('scaling', 'حجم مساحة العمل', 'مقاس اللوحة وخلفيتها', () => { app.select([]); showSection(app, 'المقاس'); }),
       act('imageUp', 'إدراج صورة', 'أدرج صورة (بخلفية أو شفافة) أو SVG', () => importGraphic(app)),
       act('fit', 'ملاءمة الشاشة', 'إظهار اللوحة كاملة (Ctrl+0)', () => window.midad.canvas.fit()),
@@ -136,7 +137,10 @@ export function catItems(app, cat) {
       iso(act('merge', 'جمع', 'يجمع العقد المحددة في عقدة واحدة', () => nodeOp(app, 'mergeNodes')), ['عمليات العقد']),
       iso(act('slash', 'مستقيم', 'المنحنى إلى خط مستقيم بين عقدتين', () => nodeOp(app, 'straighten')), ['عمليات العقد']),
       iso(act('lineSquiggle', 'انسيابي', 'الخط المستقيم إلى منحنٍ بين عقدتين', () => nodeOp(app, 'curve')), ['عمليات العقد']),
+      iso(act('corner', 'زاوية', 'تحوّل العقدة الناعمة إلى زاوية بمسارين في اتجاهين مختلفين', () => nodeType(app, 'corner')), ['عمليات العقد']),
+      iso(act('smooth', 'منحنى', 'تحوّل العقدة المنكسرة إلى عقدة ناعمة على طرفيها', () => nodeType(app, 'smooth')), ['عمليات العقد']),
       iso(act('simplify', 'تنعيم', 'تقليل النقاط وتنعيم الشكل', () => { if (one?.type === 'path') app.setTool('nodes'); else toast('حدّد شكلًا أولًا'); }, { needSel: true }), ['تعديل الشكل']),
+      iso(act('roughen', 'تخشين', 'عكس التنعيم: الخط المموج يصير هندسيًا متكسرًا، والمنحنيات مستقيمات', () => { if (one?.type === 'path') showSection(app, 'تخشين'); else toast('حدّد شكلًا (حوّل النص إلى شكل أولًا)'); }, { needSel: true }), ['تخشين']),
     ];
     case 'look': return [
       iso(act('fill', 'الألوان والتعبئة', 'لون، تدرج، نقش، صورة داخل الحرف', () => lookSection(app, 'التعبئة'), { needSel: true }), ['التعبئة']),
@@ -145,7 +149,10 @@ export function catItems(app, cat) {
       iso(act('blend', 'تدرج الألوان', 'خطي، ومركزي، ومتعدد الألوان', () => lookSection(app, 'التعبئة'), { needSel: true }), ['التعبئة']),
       iso(tool('warp', 'warp', 'غلاف وتشويه', 'قوس، موجة، انتفاخ، غلاف دائري، غلاف حر', 'W'), ['غلاف وتشويه']),
       iso(tool('textpath', 'route', 'الكتابة على مسار', 'ضع النص على دائرة أو قوس أو مسار ترسمه'), ['الكتابة على']),
+      iso(act('insideShape', 'الكتابة داخل شكل', 'حدّد نصًّا وشكلًا فيُكتب النص داخله وضمن حدوده', () => { if (app.selection.length !== 2) return toast('حدّد نصًّا وشكلًا معًا'); showSection(app, 'الكتابة داخل شكل'); }), ['الكتابة داخل شكل']),
+      iso(act('envelope', 'تطويع النص في شكل', 'Envelope: يتشوّه النص نفسه ليملأ الشكل المحدد', () => { if (app.selection.length !== 2) return toast('حدّد نصًّا وشكلًا معًا'); showSection(app, 'تطويع النص في شكل'); }), ['تطويع النص في شكل']),
       iso(act('combine', 'مزج', 'Blend: حدّد شكلين لإنشاء أشكال وسيطة بينهما', () => { if (app.selection.length !== 2) return toast('حدّد شكلين'); showSection(app, 'Blend'); }), ['Blend']),
+      iso(tool('distort', 'distort', 'تشويه بالفرشاة', 'تفريج، تخصير، دوامة، تمويج، تعريج، تكسير: مرّر الفرشاة على المنطقة'), ['تشويه بالفرشاة']),
     ];
     case 'tools': return [
       iso(act('scan', 'تحويل الصورة إلى شكل', 'تعقّب الصورة وتحويلها إلى شكل بلون واحد مع حذف خلفيتها', async () => {
@@ -166,7 +173,7 @@ export function catItems(app, cat) {
       toggle('rulers', 'ruler', 'مساطر', 'إظهار المساطر (Ctrl+R)'),
       toggle('grid', 'grid', 'شبكة', "إظهار الشبكة (Ctrl+')"),
       toggle('snap', 'magnet', 'التقاط', 'الالتقاط إلى الأدلة والشبكة والحروف'),
-      toggle('persp', 'box', 'شبكة المنظور', 'شبكة منظور بنقطة تلاشٍ واحدة للمساعدة'),
+      toggle('persp', 'box', 'شبكة المنظور', 'شبكة منظور بنقطة تلاشٍ واحدة أو نقطتين أو ثلاث'),
       act('guide', 'دليل رأسي', 'إضافة دليل رأسي في المنتصف (أو اسحب من المسطرة)', () => { app.doc.guides.push({ axis: 'x', pos: app.doc.width / 2 }); app.commit('دليل'); app.render(); }),
       act('stretchV', 'دليل أفقي', 'إضافة دليل أفقي في المنتصف', () => { app.doc.guides.push({ axis: 'y', pos: app.doc.height / 2 }); app.commit('دليل'); app.render(); }),
       act('trash', 'حذف الأدلة', 'حذف كل الأدلة', () => { app.doc.guides = []; app.commit('أدلة'); app.render(); }, { disabled: !app.doc.guides?.length }),
@@ -183,6 +190,10 @@ function lookSection(app, title) {
   showSection(app, title);
 }
 async function pathOp(app, kind, label) { const m = await import('../phase3.js'); m.shapeOp(app, kind, label); }
+async function nodeType(app, type) {
+  if (app.tool !== 'nodes') { if (app.one?.type === 'path') app.setTool('nodes'); return toast('افتح أداة العقد وحدّد العقد أولًا'); }
+  const m = await import('../tools/nodes.js'); m.NodesTool.setType(app, type);
+}
 async function nodeOp(app, name) {
   if (app.tool !== 'nodes') { if (app.one?.type === 'path') app.setTool('nodes'); return toast('افتح أداة العقد وحدّد العقد أولًا'); }
   const m = await import('../phase6.js'); m.NodeOps[name](app);
@@ -340,6 +351,8 @@ export function openContextMenu(app, cv, e) {
     it('front', 'تقديم للأمام', () => app.arrange('top'), has), it('back', 'إرجاع للخلف', () => app.arrange('bottom'), has),
     it('group', 'تجميع', () => app.emit('group'), app.selection.length > 1), it('ungroup', 'فك التجميع', () => app.emit('ungroup'), one?.type === 'group'),
     it('flipH', 'قلب أفقي', () => flip(app, 'x'), has), it('flipV', 'قلب رأسي', () => flip(app, 'y'), has),
+    it('palette', 'نسخ المظهر', () => { Clip.style = clone(one.style); toast('نُسخ المظهر'); }, !!one?.style),
+    it('paintbrush', 'لصق المظهر', () => { app.selected.forEach((o) => { if (o.style) o.style = clone(Clip.style); }); app.commit('لصق المظهر'); app.render({ panels: true }); }, has && !!Clip.style),
     has ? sep() : null,
     it('textCursor', 'تعديل النص', () => app.emit('editText'), one?.type === 'text'),
     it('explode', 'فكّ الكلمة', () => app.setTool('letters'), one?.type === 'text' || one?.type === 'letters'),
