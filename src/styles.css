@@ -514,3 +514,73 @@ body.mobile .touch-only, body.tablet .touch-only { display: inline-flex !importa
 body.tablet .zoombox, body.tablet .brand .pname, body.tablet .topbar .fitbtn { display: none !important; }
 body.tablet .topbar { gap: 0; overflow-x: auto; scrollbar-width: none; }
 body.tablet .topbar .btn { min-width: 42px; }
+
+/* ============================== spec v2: laptop (Photoshop) ============================== */
+.laptop-strict { display: none !important; }
+body.laptop .laptop-strict { display: flex !important; }
+.stagecol { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stagecol .stage { flex: 1; }
+.dockhead { display: none; }
+body.laptop { --side-l: 300px; }
+body.laptop .side { width: var(--side-l); position: relative; overflow: hidden; }
+body.laptop .side .pane-layers > h3 { display: none; }
+body.laptop .dockhead { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 2px 8px; border: 0; border-top: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; flex: none; }
+body.laptop .dockhead .ic { transition: transform .15s; transform: rotate(90deg); }
+body.laptop .dockhead.closed .ic, body.laptop .dock.closed .dockhead .ic { transform: none; }
+[dir="rtl"] body.laptop .dockhead.closed .ic, [dir="rtl"] body.laptop .dock.closed .dockhead .ic { transform: rotate(180deg); }
+body.laptop .pane-props.closed, body.laptop .pane-layers.closed { display: none; }
+body.laptop .pane-props { flex: 1 1 50%; }
+body.laptop .pane-layers { flex: 0 1 26%; border-top: 0; min-height: 80px; }
+.dock { display: none; }
+body.laptop .dock { display: flex; flex-direction: column; flex: none; }
+.dock.closed > :not(.dockhead) { display: none !important; }
+.histlist { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; padding: 2px 4px; }
+.hrowh { text-align: start; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+.hrowh:hover { background: var(--panel2); }
+.hrowh.on { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
+.hrowh.fut { color: var(--muted); font-style: italic; }
+.navview { position: relative; height: 130px; margin: 4px 8px 8px; background: var(--stage); border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: none; }
+.navview img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.navbox { position: absolute; border: 2px solid #e5534b; border-radius: 2px; pointer-events: none; }
+.sidegrip { display: none; }
+body.laptop .sidegrip { display: block; position: absolute; top: 0; bottom: 0; inset-inline-end: -3px; width: 7px; cursor: ew-resize; z-index: 3; }
+body.laptop .sidegrip:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* menu bar */
+.menubar { position: relative; align-items: center; gap: 0; height: 28px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); flex: none; z-index: 30; }
+.mtop { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+.mtop:hover, .mtop.on { background: var(--panel2); }
+.mdrop { position: absolute; top: 27px; z-index: 31; min-width: 250px; max-height: calc(100vh - 60px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+.mitem { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 8px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; border-radius: 6px; cursor: pointer; text-align: start; }
+.mitem span { flex: 1; }
+.mitem kbd { color: var(--muted); font-size: 11.5px; font-family: inherit; direction: ltr; }
+.mitem:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+.mitem:hover kbd { color: inherit; }
+.mitem.on { color: var(--accent); }
+.mitem:disabled { opacity: .4; cursor: default; }
+.mdrop hr { border: 0; border-top: 1px solid var(--line); margin: 3px 4px; }
+
+/* options bar */
+.optbar { align-items: center; gap: 10px; height: 36px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: none; font-size: 12.5px; }
+.opttool { display: flex; align-items: center; gap: 6px; color: var(--accent); white-space: nowrap; }
+.optf { display: flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--muted); }
+.optf input[type=number] { height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 0 4px; font: inherit; font-size: 12.5px; direction: ltr; }
+.optf input[type=color] { width: 32px; height: 24px; border: 0; padding: 0; background: none; }
+.optsep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--line); }
+.optbar .btn.small { min-height: 26px; min-width: 26px; padding: 2px; }
+
+/* project tabs */
+.ptabs { align-items: flex-end; gap: 2px; height: 30px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: none; }
+.ptab { display: flex; align-items: center; max-width: 200px; height: 26px; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; }
+.ptab.on { background: var(--panel2); box-shadow: inset 0 2px 0 var(--accent); }
+.ptname { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; padding: 0 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.ptx, .ptadd { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 2px 4px; border-radius: 6px; }
+.ptx:hover, .ptadd:hover { color: var(--text); background: var(--line); }
+.ptadd { height: 26px; }
+
+/* status bar */
+.statusbar { align-items: center; gap: 16px; height: 24px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); flex: none; font-size: 12px; color: var(--muted); }
+.stzoom { width: 58px; height: 20px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel2); color: var(--text); font: inherit; font-size: 12px; text-align: center; direction: ltr; }
+.stpos { direction: ltr; min-width: 80px; }
+.keyin { width: 44px; height: 30px; text-align: center; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; text-transform: uppercase; cursor: pointer; }
+.keyin:focus { outline: 2px solid var(--accent); }

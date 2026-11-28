@@ -854,3 +854,75 @@ scenarios.push({
     expect(!(await page.evaluate(() => document.body.classList.contains('isolate'))), '✓ did not leave');
   },
 });
+
+scenarios.push({
+  phase: 10, id: 'laptop', name: 'كلمة: واجهة اللابتوب (قائمة نصية، شريط خيارات، تبويبات مشاريع، لوحات، شريط حالة، اختصارات قابلة للتعديل)', viewports: ['laptop'],
+  async run({ page, expect, shot }) {
+    await fresh(page);
+    const a = await addText(page, 'كلمة');
+    await page.evaluate((id) => window.midad.app.select(id), a);
+    for (const sel of ['.menubar', '.optbar', '.ptabs', '.statusbar']) expect(await page.locator(sel).isVisible(), sel + ' missing');
+    // menus hold the commands, with their shortcuts
+    await page.locator('.menubar .mtop').filter({ hasText: 'تحرير' }).click();
+    expect(await page.locator('.mdrop .mitem').count() > 10, 'edit menu too small');
+    await page.locator('.menubar .mtop').filter({ hasText: 'عرض' }).hover();
+    expect(await page.locator('.mdrop .mitem').filter({ hasText: 'ملاءمة الشاشة' }).count() === 1, 'hover did not switch menus');
+    await shot('menu');
+    await page.locator('.mdrop .mitem').filter({ hasText: 'الحجم الفعلي' }).click();
+    expect(await page.evaluate(() => Math.round(window.midad.canvas.z * 100)) === 100, '100% from the menu');
+    await page.locator('.menubar .mtop').filter({ hasText: 'تحرير' }).click();
+    await page.locator('.mdrop .mitem').filter({ hasText: 'تكرار' }).click();
+    expect((await doc(page)).objects.length === 2, 'duplicate from menu');
+    await page.keyboard.press('Control+z');
+    await page.evaluate((id) => window.midad.app.select(id), a);
+    // options bar: exact numbers
+    const fx = page.locator('.optbar input[aria-label="س"]');
+    await fx.fill('100'); await fx.press('Enter');
+    await page.waitForTimeout(100);
+    expect(Math.abs(await page.evaluate(() => window.midad.canvas.selectionBounds().x) - 100) < 0.5, 'X field did not move the layer');
+    const fw = page.locator('.optbar input[aria-label="ع"]');
+    await fw.fill('400'); await fw.press('Enter');
+    await page.waitForTimeout(100);
+    expect(Math.abs(await page.evaluate(() => window.midad.canvas.selectionBounds().w) - 400) < 1, 'W field did not resize');
+    // status bar zoom is typed
+    await page.locator('.statusbar .stzoom').fill('50'); await page.locator('.statusbar .stzoom').press('Enter');
+    expect(await page.evaluate(() => Math.round(window.midad.canvas.z * 100)) === 50, 'typed zoom');
+    // history panel: go back two steps by clicking
+    const steps = await page.evaluate(() => window.midad.app.undoStack.length);
+    await page.locator('.histlist .hrowh').nth(steps - 2).click();
+    expect(await page.evaluate(() => window.midad.app.undoStack.length) === steps - 2, 'history click');
+    await page.keyboard.press('Control+y'); await page.keyboard.press('Control+y');
+    // navigator: click moves the view
+    const tx0 = await page.evaluate(() => window.midad.canvas.tx);
+    const nb = await page.locator('.navview').boundingBox();
+    await page.mouse.click(nb.x + 10, nb.y + 10);
+    expect(await page.evaluate(() => window.midad.canvas.tx) !== tx0, 'navigator did not pan');
+    // panels fold
+    await page.locator('.dockhead[data-panel="props"]').click();
+    expect(!(await page.locator('.pane-props').isVisible()), 'props did not fold');
+    await page.locator('.dockhead[data-panel="props"]').click();
+    // layer right-click
+    await page.locator(`.layers .layer[data-id="${a}"] .lname`).click({ button: 'right' });
+    await page.waitForSelector('.ctxmenu .cmi');
+    await page.locator('.ctxmenu .cmi').filter({ hasText: 'إخفاء' }).click();
+    expect((await doc(page)).objects[0].visible === false, 'layer menu hide');
+    // project tabs: a second project, then switch back
+    const first = await page.evaluate(() => window.midad.app.projectId);
+    await page.evaluate(async () => { await window.midad.app.newProject(500, 500, 'ثانٍ'); });
+    await page.waitForTimeout(300);
+    expect(await page.locator('.ptabs .ptab').count() >= 2, 'second tab');
+    await page.locator(`.ptabs .ptab[data-id="${first}"] .ptname`).click();
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.midad.app.projectId) === first, 'tab switch');
+    // editable tool shortcut
+    await page.locator('.menubar .mtop').filter({ hasText: 'مساعدة' }).click();
+    await page.locator('.mdrop .mitem').filter({ hasText: 'تعديل اختصارات' }).click();
+    const kin = page.locator('.sheet .keyin[aria-label="كتابة"]');
+    await kin.click(); await page.keyboard.press('y');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(700, 400);
+    await page.keyboard.press('y');
+    expect(await page.evaluate(() => window.midad.app.tool) === 'text', 'custom key did not pick the text tool');
+    await shot('laptop');
+  },
+});

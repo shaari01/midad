@@ -214,6 +214,8 @@ export class App {
   }
 
   async openProject(rec) {
+    // keep the project being left (its last changes may not be saved yet)
+    if (this.projectId && this.doc && rec.id !== this.projectId) { try { await this.saveNow(); } catch (e) { console.warn(e); } }
     this.projectId = rec.id || uid('prj');
     this.projectName = rec.name || 'مشروع';
     this.doc = rec.doc;

@@ -16,6 +16,7 @@ import { toSVG, svgToPNG } from './core/export.js';
 import { loadPhases } from './phases.js';
 import { loadLibrary } from './ui/library.js';
 import { tabletButtons, sideSliders } from './ui/tablet.js';
+import { menuBar, optionsBar, projectTabs, statusBar, dockPanels, layerContextMenu, toolForKey } from './ui/laptop.js';
 import { detectMode, goFullscreen, openStart, closeStart, renderLayerStrip, enterIsolation, isoTopBar, isoSheetHeader, filterIsoSections, lensPopover, Iso, Strip } from './ui/shell.js';
 
 const app = new App();
@@ -108,11 +109,26 @@ function buildUI() {
   const toolrow = h('nav', { class: 'toolrow', 'aria-label': 'الأدوات' });
   const strip = h('div', { class: 'layerstrip', 'aria-label': 'الطبقات' });
   const bottombar = h('div', { class: 'bottombar' }, toolrow, strip);
-  root.append(top, h('main', {}, toolbar, stage, side), bottombar);
+  const stagecol = h('div', { class: 'stagecol' }, stage);
+  root.append(top, h('main', {}, toolbar, stagecol, side), bottombar);
 
   canvas = new Canvas(app, stage, TOOLS);
   window.midad.canvas = canvas;
   sideSliders(app, stage);
+  // laptop (Photoshop): menu bar, options bar, project tabs, docked panels, status bar
+  const zoomTo = (z) => { const r = stage.getBoundingClientRect(); canvas.zoomAt(z / canvas.z, r.width / 2, r.height / 2); };
+  const mbar = menuBar(app, { canvas, zoomBy: (k) => zoomBy(k), zoomTo });
+  mbar.classList.add('laptop-strict');
+  top.before(mbar);
+  const obar = optionsBar(app, canvas); obar.classList.add('laptop-strict');
+  top.after(obar);
+  const ptabs = projectTabs(app); ptabs.classList.add('laptop-strict');
+  stagecol.prepend(ptabs);
+  const sbar = statusBar(app, canvas, stage, zoomTo); sbar.classList.add('laptop-strict');
+  root.append(sbar);
+  dockPanels(app, canvas, stage, side);
+  layerContextMenu(app, layers);
+  app.on('newProjectDialog', () => newProjectDialog(app));
   // isolation page: its own top bar (✕ undo redo lens hand select ✓)
   root.prepend(isoTopBar(app, canvas, stage));
   setIsoHook((a, it) => (document.body.classList.contains('mobile') ? enterIsolation(a, it) : false));
@@ -262,7 +278,8 @@ function buildUI() {
       app.render(); clearTimeout(nudgeT); nudgeT = setTimeout(() => { app.commit('نقل'); app.render({ panels: true }); }, 400);
       return;
     }
-    if (!mod && !e.altKey) { const map = { k: 'madd' }; const t = TOOLBAR.find((x) => x.key === k && x.id !== 'kashida'); if (map[k]) app.setTool(map[k]); else if (t) app.setTool(t.id); }
+    if (mod && k === '1') { e.preventDefault(); zoomTo(1); return; }
+    if (!mod && !e.altKey) { const t = toolForKey(app, k); if (t && t !== 'kashida') app.setTool(t); else if (t === 'kashida') app.setTool('madd'); }
   });
   let nudgeT;
 

@@ -103,6 +103,7 @@ export class Canvas {
     this.drawGuides();
     this.drawOverlay();
     this.drawRulers();
+    this.app.emit('view');
   }
 
   drawGrid() {
