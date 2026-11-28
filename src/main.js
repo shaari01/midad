@@ -9,7 +9,7 @@ import { CATS, catItems, renderCat, setRerender, setIsoHook, openHome, closeHome
 import { convertSelection } from './ui/panels.js';
 import { TOOLS, TOOLBAR } from './tools/index.js';
 import { Store } from './core/store.js';
-import { registerUserFont, ensureFont } from './core/fonts.js';
+import { registerUserFont, ensureFont, setSoftChoice } from './core/fonts.js';
 import { textObject, groupObject, translate, mul, invert, uid } from './core/model.js';
 import { preloadFonts, worldBounds, unionBounds } from './core/geometry.js';
 import { toSVG, svgToPNG } from './core/export.js';
@@ -20,7 +20,7 @@ import { menuBar, optionsBar, projectTabs, statusBar, dockPanels, layerContextMe
 import { detectMode, goFullscreen, openStart, closeStart, renderLayerStrip, enterIsolation, isoTopBar, isoSheetHeader, filterIsoSections, lensPopover, Iso, Strip } from './ui/shell.js';
 
 const app = new App();
-window.midad = { app, closeStart };
+window.midad = { app, closeStart, closeSheet, openFontPicker: (t) => import('./ui/fontpicker.js').then((m) => m.openFontPicker(app, t)) };
 
 async function boot() {
   await loadPhases(app);
@@ -29,6 +29,7 @@ async function boot() {
   app.saveSettings = () => Store.setMisc('settings', app.settings);
   app.palette = await Store.getMisc('palette', []);
   for (const f of await Store.listFonts()) registerUserFont(f);
+  setSoftChoice(app.settings.softFonts || []);
   await ensureFont('amiri');
 
   buildUI();

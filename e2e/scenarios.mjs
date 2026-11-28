@@ -1028,3 +1028,43 @@ scenarios.push({
     expect(f.data[0] === 0xff && f.data[1] === 0xd8, 'not a JPG');
   },
 });
+
+scenarios.push({
+  phase: 12, id: 'fonts', name: 'كلمة: خطوط المواصفات (نسخ، رقعة، ثلث، ديواني، نستعليق، كوفي مربع) ومُختار الخطوط اللينة', viewports: ['phone', 'tablet', 'laptop'],
+  async run({ page, expect, shot }) {
+    await fresh(page);
+    const t = await addText(page, 'بسم الله');
+    await page.evaluate((i) => window.midad.app.select(i), t);
+    await page.evaluate(() => window.midad.openFontPicker(window.midad.app.one));
+    await page.waitForSelector('.softnote');
+    const names = await page.locator('.fontlist .fontcard strong').allTextContents();
+    for (const n of ['الأميري', 'عارف رقعة', 'ليلى ثلث', 'ليلى ديواني', 'نوتو نستعليق', 'ستاره كوفي']) expect(names.includes(n), `missing ${n}`);
+    expect(!names.includes('المسيري') && !names.includes('القاهرة'), 'soft fonts shown before choosing');
+    // every built-in font must draw a preview
+    await page.waitForFunction(() => document.querySelectorAll('.fontlist .fontcard .fprev svg path').length >= 6, null, { timeout: 15000 });
+    await shot('list');
+    // choose two soft fonts
+    await page.locator('.softnote button').click();
+    await page.locator('.sheet .fontcard', { hasText: 'المسيري' }).click();
+    await page.locator('.sheet .fontcard', { hasText: 'القاهرة' }).click();
+    await shot('soft');
+    await page.locator('.sheet button', { hasText: 'حفظ الاختيار' }).click();
+    await page.waitForTimeout(200);
+    expect(JSON.stringify(await page.evaluate(() => window.midad.app.settings.softFonts)) === '["elmessiri","cairo"]', 'soft choice not saved');
+    await page.evaluate(() => window.midad.openFontPicker(window.midad.app.one));
+    const names2 = await page.locator('.fontlist .fontcard strong').allTextContents();
+    expect(names2.includes('المسيري') && names2.includes('القاهرة') && !names2.includes('جمهورية'), 'soft choice not applied');
+    // apply each new spec font and make sure the text draws
+    for (const [n, id] of [['ليلى ثلث', 'laylathuluth'], ['ليلى ديواني', 'layladiwani'], ['ستاره كوفي', 'satarekufic']]) {
+      if (!(await page.locator('.fontlist').count())) await page.evaluate(() => window.midad.openFontPicker(window.midad.app.one));
+      await page.locator('.fontlist .fontcard', { hasText: n }).click();
+      await page.waitForTimeout(300);
+      const o = (await doc(page)).objects.find((x) => x.id === t);
+      expect(o.fontId === id, `font ${id} not applied`);
+      const b = await bounds(page, t);
+      expect(b && b.w > 20 && b.h > 10, `${id} drew nothing`);
+    }
+    await page.evaluate(() => window.midad.closeSheet?.());
+    await shot('kufi');
+  },
+});

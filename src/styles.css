@@ -596,3 +596,5 @@ body.laptop .sidecolA { flex: 1; }
 body.laptop .sidecolB { width: 220px; flex: none; border-inline-start: 1px solid var(--line); overflow-y: auto; }
 body.laptop .sidecolB .histlist { max-height: 34vh; }
 body.laptop .pane-layers { flex: 0 1 34%; }
+.softnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14px; }
+.fontcard[aria-pressed="true"] { outline: 2px solid var(--accent); }

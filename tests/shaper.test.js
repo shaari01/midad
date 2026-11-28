@@ -67,3 +67,26 @@ describe('shaping', () => {
     expect(bb.x + bb.w).toBeLessThanOrEqual(lay.width + 20);
   });
 });
+
+describe('spec v2 fonts', () => {
+  for (const id of ['laylathuluth', 'layladiwani', 'satarekufic']) {
+    it(`${id} shapes Arabic into joined forms`, async () => {
+      const fh = await loadFont(id);
+      const lay = layoutText(fh, 'بسم الله', { size: 100 });
+      const d = layoutToD(fh, lay);
+      expect(d.length).toBeGreaterThan(100);
+      // contextual forms: the shaped glyphs are not the isolated ones
+      const iso = layoutText(fh, 'ب س م', { size: 100 }).glyphs.map((g) => g.gid ?? g.g);
+      const joined = layoutText(fh, 'بسم', { size: 100 }).glyphs.map((g) => g.gid ?? g.g);
+      expect(joined.join()).not.toBe(iso.filter((_, i) => i % 2 === 0).join());
+    });
+  }
+  it('soft fonts stay out of the list until chosen', async () => {
+    const { listFonts, setSoftChoice } = await import('../src/core/fonts.js');
+    setSoftChoice([]);
+    expect(listFonts().some((f) => f.soft)).toBe(false);
+    setSoftChoice(['cairo']);
+    expect(listFonts().filter((f) => f.soft).map((f) => f.id)).toEqual(['cairo']);
+    setSoftChoice([]);
+  });
+});

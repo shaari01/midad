@@ -5,13 +5,22 @@ import * as hb from 'harfbuzzjs';
 export const BUILTIN_FONTS = [
   { id: 'amiri', name: 'الأميري', style: 'نسخ', file: 'Amiri-Regular.ttf', license: 'SIL OFL 1.1 — Khaled Hosny' },
   { id: 'arefruqaa', name: 'عارف رقعة', style: 'رقعة', file: 'ArefRuqaa-Regular.ttf', license: 'SIL OFL 1.1 — Abdullah Aref' },
+  { id: 'laylathuluth', name: 'ليلى ثلث', style: 'ثلث', file: 'LaylaThuluth.ttf', license: 'SIL OFL 1.1 — Mohammed Isam' },
+  { id: 'layladiwani', name: 'ليلى ديواني', style: 'ديواني', file: 'LaylaDiwani.ttf', license: 'SIL OFL 1.1 — Mohammed Isam' },
   { id: 'nastaliq', name: 'نوتو نستعليق', style: 'فارسي (نستعليق)', file: 'NotoNastaliqUrdu.ttf', license: 'SIL OFL 1.1 — Google' },
-  { id: 'elmessiri', name: 'المسيري', style: 'حديث', file: 'ElMessiri.ttf', license: 'SIL OFL 1.1 — Mohamed Gaber' },
-  { id: 'jomhuria', name: 'جمهورية', style: 'حديث عريض', file: 'Jomhuria-Regular.ttf', license: 'SIL OFL 1.1 — KB Studio' },
-  { id: 'reemkufi', name: 'ريم كوفي', style: 'كوفي هندسي', file: 'ReemKufi.ttf', license: 'SIL OFL 1.1 — Khaled Hosny' },
-  { id: 'lalezar', name: 'لاله‌زار', style: 'عريض مستدير', file: 'Lalezar-Regular.ttf', license: 'SIL OFL 1.1 — Borna Izadpanah' },
-  { id: 'cairo', name: 'القاهرة', style: 'حديث بسيط', file: 'Cairo.ttf', license: 'SIL OFL 1.1 — Mohamed Gaber' },
+  { id: 'satarekufic', name: 'ستاره كوفي', style: 'كوفي مربع', file: 'SatareKUFIC-Bold.ttf', license: 'SIL OFL 1.1 — The Satare KUFIC Project Authors' },
+  // soft modern fonts: offered to the user, shown only once chosen (up to five)
+  { id: 'elmessiri', name: 'المسيري', style: 'لين حديث', file: 'ElMessiri.ttf', license: 'SIL OFL 1.1 — Mohamed Gaber', soft: true },
+  { id: 'jomhuria', name: 'جمهورية', style: 'لين عريض', file: 'Jomhuria-Regular.ttf', license: 'SIL OFL 1.1 — KB Studio', soft: true },
+  { id: 'reemkufi', name: 'ريم كوفي', style: 'لين هندسي', file: 'ReemKufi.ttf', license: 'SIL OFL 1.1 — Khaled Hosny', soft: true },
+  { id: 'lalezar', name: 'لاله‌زار', style: 'لين مستدير', file: 'Lalezar-Regular.ttf', license: 'SIL OFL 1.1 — Borna Izadpanah', soft: true },
+  { id: 'cairo', name: 'القاهرة', style: 'لين بسيط', file: 'Cairo.ttf', license: 'SIL OFL 1.1 — Mohamed Gaber', soft: true },
 ];
+export const SOFT_FONTS = BUILTIN_FONTS.filter((f) => f.soft);
+let softChosen = new Set();
+/** The soft fonts the user chose to keep (the rest stay out of the lists). */
+export function setSoftChoice(ids) { softChosen = new Set(ids || []); }
+export function softChoice() { return [...softChosen]; }
 
 const loaded = new Map(); // id -> Promise<FontHandle>
 const userFonts = new Map(); // id -> {id,name,style,data}
@@ -30,12 +39,12 @@ export function registerUserFont(rec) {
 
 export function removeUserFont(id) { userFonts.delete(id); loaded.delete(id); }
 
-export function listFonts() {
-  return [...BUILTIN_FONTS, ...[...userFonts.values()].map((f) => ({ ...f, user: true }))];
+export function listFonts({ all = false } = {}) {
+  return [...BUILTIN_FONTS.filter((f) => all || !f.soft || softChosen.has(f.id)), ...[...userFonts.values()].map((f) => ({ ...f, user: true }))];
 }
 
 export function fontInfo(id) {
-  return listFonts().find((f) => f.id === id) || BUILTIN_FONTS[0];
+  return listFonts({ all: true }).find((f) => f.id === id) || BUILTIN_FONTS[0];
 }
 
 /** Build a font handle from raw bytes. */

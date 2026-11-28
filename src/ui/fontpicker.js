@@ -1,6 +1,6 @@
 // Font picker: shows the selected word rendered in every font.
 import { h, btn, openSheet, closeSheet, toast, pickFile } from './dom.js';
-import { listFonts, ensureFont, registerUserFont, removeUserFont, readFontName } from '../core/fonts.js';
+import { listFonts, ensureFont, registerUserFont, removeUserFont, readFontName, SOFT_FONTS, setSoftChoice } from '../core/fonts.js';
 import { layoutText, layoutToD } from '../core/shaper.js';
 import { Store } from '../core/store.js';
 import { uid } from '../core/model.js';
@@ -20,10 +20,12 @@ export async function openFontPicker(app, target, onPick) {
   const list = h('div', { class: 'fontlist' });
   const body = h('div', {},
     h('p', { class: 'hint' }, 'المس الخط لتطبيقه. الخطوط مضمّنة في البرنامج ولا تُثبَّت على جهازك.'),
+    app.settings.softFonts ? null : h('div', { class: 'softnote' }, h('span', {}, 'لم تختر الخطوط اللينة الحديثة بعد.'), btn('font', 'اختر الآن', () => openSoftChooser(app, () => fill()), { class: 'small primary' })),
     list,
     h('div', { class: 'brow' },
-      btn('plus', 'إضافة خط من ملف (TTF / OTF)', () => importFont(app, () => fill()), { class: 'primary' })),
-    h('p', { class: 'hint' }, 'مثلًا: خط «ليلى ثلث» من fontlibrary.org أو أي خط تملك رخصته.'));
+      btn('plus', 'إضافة خط من ملف (TTF / OTF)', () => importFont(app, () => fill()), { class: 'primary' }),
+      btn('font', 'الخطوط اللينة (اختر حتى 5)', () => openSoftChooser(app, () => fill()))),
+    h('p', { class: 'hint' }, 'خطوط البرنامج: النسخ، والرقعة، والثلث، والديواني، والنستعليق، والكوفي المربع، وما تختاره من الخطوط اللينة. ويمكنك إضافة خطوطك وحذفها.'));
   openSheet('اختيار الخط', body, { wide: true });
   async function fill() {
     list.innerHTML = '';
@@ -56,6 +58,35 @@ export async function openFontPicker(app, target, onPick) {
     }
   }
   fill();
+}
+
+/** Let the user pick which soft modern fonts to keep (up to five). */
+export function openSoftChooser(app, done) {
+  const chosen = new Set(app.settings.softFonts || []);
+  const grid = h('div', { class: 'fontlist' });
+  const count = h('b', {});
+  const upd = () => { count.textContent = `${chosen.size} / 5`; grid.querySelectorAll('.fontcard').forEach((c) => c.classList.toggle('on', chosen.has(c.dataset.id))); };
+  for (const f of SOFT_FONTS) {
+    const card = h('button', { type: 'button', class: 'fontcard', 'data-id': f.id, 'aria-pressed': String(chosen.has(f.id)) },
+      h('div', { class: 'fprev' }, h('span', { class: 'spin' })),
+      h('div', { class: 'fmeta' }, h('strong', {}, f.name), h('small', {}, f.style)));
+    card.addEventListener('click', () => {
+      if (chosen.has(f.id)) chosen.delete(f.id); else if (chosen.size < 5) chosen.add(f.id); else return toast('خمسة خطوط كحد أقصى');
+      card.setAttribute('aria-pressed', String(chosen.has(f.id))); upd();
+    });
+    grid.append(card);
+    ensureFont(f.id).then((fh) => { card.querySelector('.fprev').innerHTML = previewSVG(fh, 'كلمة جميلة'); }).catch(() => {});
+  }
+  upd();
+  openSheet('اختيار الخطوط اللينة الحديثة', h('div', {},
+    h('p', { class: 'hint' }, 'هذه مقترحات. المس ما تريد إبقاءه في البرنامج (خمسة كحد أقصى)، ثم «حفظ الاختيار». ما لا تختاره لا يظهر في قائمة الخطوط.'),
+    grid,
+    h('div', { class: 'brow' }, count,
+      btn('check', 'حفظ الاختيار', () => {
+        app.settings.softFonts = [...chosen]; app.saveSettings?.();
+        setSoftChoice(app.settings.softFonts);
+        closeSheet(); toast(chosen.size ? `أُضيف ${chosen.size} من الخطوط اللينة` : 'لن تظهر خطوط لينة'); done?.();
+      }, { class: 'primary' }))), { wide: true });
 }
 
 export async function importFont(app, done) {
