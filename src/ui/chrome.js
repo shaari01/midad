@@ -247,6 +247,7 @@ export function openHome(app) {
     h('hr'),
     row('settings', 'الإعدادات', () => openSettings(app)),
     row('keyboard', 'اختصارات لوحة المفاتيح', () => shortcutsSheet()),
+    row('book', 'دليل الأدوات', () => { closeHome(); app.emit('guide'); }),
     row('help', 'عن كلمة', () => aboutDialog(app)),
     row('logOut', 'إنهاء البرنامج', async () => { await app.saveNow(); toast('حُفظ عملك'); setTimeout(() => { window.close(); }, 300); }));
   const back = h('div', { class: 'homeback', onClick: (e) => { if (e.target === back) closeHome(); } }, panel);
@@ -318,7 +319,8 @@ export function openSettings(app) {
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!s.showLabels, onChange: (e) => { s.showLabels = e.target.checked; save(); } }), 'إظهار المسميات تحت الأيقونات'),
     field('وضع الواجهة', select([['auto', 'تلقائي'], ['mobile', 'جوال'], ['tablet', 'تابلت'], ['laptop', 'لابتوب']], s.mode || 'auto', (v) => { s.mode = v; save(); app.emit('applyMode'); })),
     h('div', { class: 'brow' }, btn('font', 'الخطوط اللينة الحديثة (اختر حتى 5)', () => import('./fontpicker.js').then((m) => m.openSoftChooser(app)), { class: 'small' }),
-      btn('keyboard', 'اختصارات لوحة المفاتيح', () => import('./laptop.js').then((m) => m.editShortcuts(app)), { class: 'small' })),
+      btn('keyboard', 'اختصارات لوحة المفاتيح', () => import('./laptop.js').then((m) => m.editShortcuts(app)), { class: 'small' }),
+      btn('book', 'دليل الأدوات', () => { closeSheet(); app.emit('guide'); }, { class: 'small' })),
     field('الشاشة الأم عند الفتح', select([['on', 'تظهر'], ['off', 'لا تظهر']], s.startScreen === false ? 'off' : 'on', (v) => { s.startScreen = v === 'on'; save(); })),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.keepLive !== false, onChange: (e) => { s.keepLive = e.target.checked; save(); } }), 'احتفظ بنسخة حيّة مخفية'),
     h('p', { class: 'hint' }, 'المسّ المطوّل على أي أيقونة يُظهر اسمها وشرحها. على اللابتوب يكفي وضع المؤشر عليها.')));

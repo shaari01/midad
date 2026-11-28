@@ -8,7 +8,8 @@
     "preview": "vite preview --port 4173",
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "guide": "vite build && node scripts/guide.mjs && cp دليل-كلمة.pdf دليل-كلمة.docx public/ && vite build"
   },
   "license": "ISC",
   "dependencies": {
@@ -21,6 +22,7 @@
     "svg2pdf.js": "^2.9.0"
   },
   "devDependencies": {
+    "docx": "^9.5.1",
     "vite": "^8.3.8",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"

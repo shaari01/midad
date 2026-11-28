@@ -20,7 +20,9 @@ import { menuBar, optionsBar, projectTabs, statusBar, dockPanels, layerContextMe
 import { detectMode, goFullscreen, openStart, closeStart, renderLayerStrip, enterIsolation, isoTopBar, isoSheetHeader, filterIsoSections, lensPopover, Iso, Strip } from './ui/shell.js';
 
 const app = new App();
-window.midad = { app, closeStart, closeSheet, openFontPicker: (t) => import('./ui/fontpicker.js').then((m) => m.openFontPicker(app, t)) };
+window.midad = { app, closeStart, closeSheet, openFontPicker: (t) => import('./ui/fontpicker.js').then((m) => m.openFontPicker(app, t)),
+  guideData: () => import('./ui/guide.js').then((m) => m.guideData(app)), iconSVG: (n) => import('./ui/guide.js').then((m) => m.iconSVG(n)) };
+app.on('guide', () => import('./ui/guide.js').then((m) => m.openGuide(app)));
 
 async function boot() {
   await loadPhases(app);

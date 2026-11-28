@@ -1068,3 +1068,24 @@ scenarios.push({
     await shot('kufi');
   },
 });
+
+scenarios.push({
+  phase: 13, id: 'guide', name: 'كلمة: دليل الأدوات داخل البرنامج (كل تبويب وأدواته وأيقوناتها واختصاراتها)', viewports: ['phone', 'tablet', 'laptop'],
+  async run({ page, vp, expect, shot }) {
+    await fresh(page);
+    await page.evaluate(() => window.midad.app.emit('guide'));
+    await page.waitForSelector('.guide .gsec');
+    const secs = await page.locator('.guide .gsec h3').allTextContents();
+    for (const n of ['شريط الأدوات', 'الرئيسية', 'تعديل', 'نص', 'شكل', 'مظهر', 'أدوات']) expect(secs.some((s) => s.includes(n)), `missing section ${n}`);
+    const rows = await page.locator('.guide .grow').count();
+    expect(rows > 100, `only ${rows} rows`);
+    expect((await page.locator('.guide .grow .gic svg').count()) === rows, 'a row has no icon');
+    const kbdVisible = await page.locator('.guide .grow kbd').first().isVisible();
+    expect(vp === 'laptop' ? kbdVisible : !kbdVisible, 'shortcut visibility');
+    await shot('guide');
+    await page.fill('.gsearch', 'تخشين');
+    expect((await page.locator('.guide .grow').count()) >= 1 && (await page.locator('.guide .grow').count()) < 5, 'search');
+    const r = await page.request.get(new URL('دليل-كلمة.pdf', page.url()).href);
+    expect(r.ok() && (await r.body()).slice(0, 4).toString() === '%PDF', 'PDF not served');
+  },
+});
