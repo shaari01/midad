@@ -69,7 +69,19 @@ describe('shaping', () => {
 });
 
 describe('spec v2 fonts', () => {
-  for (const id of ['laylathuluth', 'layladiwani', 'satarekufic']) {
+  // التصحيحات الموحّدة §13: لفظ الجلالة must shape fully in every font
+  for (const id of ['amiri', 'arefruqaa', 'thuluth', 'diwani', 'nastaliq', 'satarekufic']) {
+    it(`${id}: الله، لله، البسملة، محمد، لا إله إلا الله`, async () => {
+      const fh = await loadFont(id);
+      for (const t of ['الله', 'لله', 'بسم الله الرحمن الرحيم', 'محمد', 'لا إله إلا الله']) {
+        const lay = layoutText(fh, t, { size: 100 });
+        expect(lay.glyphs.every((g) => (g.gid ?? g.g) !== 0)).toBe(true);
+        const bb = cmdsBBox(parsePath(layoutToD(fh, layoutText(fh, 'الله', { size: 100 }))));
+        expect(bb.w).toBeGreaterThan(20);
+      }
+    });
+  }
+  for (const id of ['thuluth', 'diwani', 'nastaliq', 'satarekufic']) {
     it(`${id} shapes Arabic into joined forms`, async () => {
       const fh = await loadFont(id);
       const lay = layoutText(fh, 'بسم الله', { size: 100 });

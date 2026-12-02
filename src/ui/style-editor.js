@@ -1,38 +1,14 @@
 // Appearance editor (Illustrator «Appearance»-like): several fills (solid,
 // linear/radial gradient, pattern, image), several strokes (inside / centre
-// / outside, cumulative), contour, shadow, glow, extrude, presets and the
-// personal colour library.
+// / outside, cumulative), contour, shadow, glow and extrude. No presets and no
+// saved colours (التصحيحات الموحّدة §3).
 import { h, btn, slider, colorInput, field, select, toast, pickFile } from './dom.js';
-import { Library, saveStyle, deleteStyle, setPreviewCSS } from './library.js';
+import { setPreviewCSS } from './library.js';
 import { section, row } from './panels.js';
 import { PATTERNS } from '../core/render.js';
-import { Store } from '../core/store.js';
 
 const more = [];
 export function registerStyleSection(fn) { more.push(fn); }
-
-export const SWATCHES = ['#1b1b1b', '#ffffff', '#c9a227', '#8b5a2b', '#7a1f1f', '#0f5132', '#0b3d91', '#5b2a86', '#d4af37', '#b87333', '#2f4f4f', '#e8dcc0'];
-
-export const DEFAULT_PALETTES = [
-  { name: 'ذهبي', colors: ['#fff3c4', '#f2d27a', '#d4af37', '#b8860b', '#7a5a00', '#3b2a00'] },
-  { name: 'عثماني', colors: ['#7a1f1f', '#0f5132', '#0b3d91', '#c9a227', '#e8dcc0', '#1b1b1b'] },
-  { name: 'حبر وورق', colors: ['#111111', '#3a3a3a', '#8a7f6a', '#e8dcc0', '#f7f1e3', '#ffffff'] },
-  { name: 'حديث', colors: ['#ff5a5f', '#ffb400', '#00a699', '#007a87', '#5b2a86', '#222222'] },
-];
-
-export const PRESETS = [
-  { name: 'حبر أسود', style: { fills: [{ type: 'solid', color: '#111111', opacity: 1 }], strokes: [], shadow: null, glow: null, extrude: null, contour: null } },
-  { name: 'ذهب مذهّب', style: { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#fff3c4' }, { offset: 0.45, color: '#d4af37' }, { offset: 1, color: '#7a5a00' }] }], strokes: [{ color: '#3b2a00', width: 3, align: 'outside', cap: 'round', join: 'round' }], shadow: { dx: 4, dy: 6, blur: 5, color: '#000000', opacity: 0.35 }, glow: null, extrude: null, contour: null } },
-  { name: 'حد ذهبي وأسود', style: { fills: [{ type: 'solid', color: '#0b3d91', opacity: 1 }], strokes: [{ color: '#111111', width: 4, align: 'outside', cap: 'round', join: 'round' }, { color: '#d4af37', width: 6, align: 'outside', cap: 'round', join: 'round' }], shadow: null, glow: null, extrude: null, contour: null } },
-  { name: 'توهج', style: { fills: [{ type: 'solid', color: '#fffbe6', opacity: 1 }], strokes: [], shadow: null, glow: { blur: 10, color: '#ffc400', opacity: 0.95, strength: 2 }, extrude: null, contour: null } },
-  { name: 'بارز', style: { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#e8dcc0' }, { offset: 1, color: '#b8a888' }] }], strokes: [], shadow: null, glow: null, extrude: { depth: 14, angle: 45, color: '#5c4a2a' }, contour: null } },
-  { name: 'خطوط متكررة', style: { fills: [{ type: 'solid', color: '#7a1f1f', opacity: 1 }], strokes: [], shadow: null, glow: null, extrude: null, contour: { count: 3, distance: 9, width: 2, color: '#7a1f1f', direction: 'out' } } },
-  { name: 'نقش منقّط', style: { fills: [{ type: 'pattern', pattern: 'dots', color: '#d4af37', bg: '#0f5132', scale: 14 }], strokes: [{ color: '#d4af37', width: 2, align: 'outside', cap: 'round', join: 'round' }], shadow: null, glow: null, extrude: null, contour: null } },
-];
-
-export function swatchRow(onPick, extra = []) {
-  return h('div', { class: 'swatches' }, [...extra, ...SWATCHES].map((c) => h('button', { type: 'button', class: 'sw', style: { background: c }, title: c, 'aria-label': c, onClick: () => onPick(c) })));
-}
 
 const fillColor = (f) => (f.type === 'solid' ? f.color : f.stops?.[0]?.color || f.color || '#000000');
 
@@ -44,28 +20,16 @@ export function styleEditor(app, objs) {
   const fills = st.fills || [];
   const strokes = st.strokes || [];
 
-  /* ---------- presets ---------- */
-  const presets = section('أنماط جاهزة',
-    h('div', { class: 'presets' }, PRESETS.map((p) => h('button', {
-      type: 'button', class: 'preset', onClick: () => { each((s) => Object.assign(s, JSON.parse(JSON.stringify(p.style)))); commit('نمط جاهز'); },
-    }, h('span', { class: 'pv', style: previewCSS(p.style) }, 'خط'), h('small', {}, p.name))),
-    // the user's own saved styles (add / delete)
-    Library.styles.map((p) => h('div', { class: 'preset mine' },
-      h('button', { type: 'button', class: 'pbody', onClick: () => { each((s) => Object.assign(s, JSON.parse(JSON.stringify(p.style)))); commit('نمط من مكتبتي'); } },
-        h('span', { class: 'pv', style: previewCSS(p.style) }, 'خط'), h('small', {}, p.name)),
-      h('button', { type: 'button', class: 'libdel', title: 'حذف من مكتبتي', 'aria-label': 'حذف من مكتبتي', onClick: () => deleteStyle(app, p.id) }, '×'))),
-    h('button', { type: 'button', class: 'preset add', title: 'احفظ تنسيق المحدد في مكتبتي', onClick: () => saveStyle(app, st) }, h('span', { class: 'pv' }, '+'), h('small', {}, 'حفظ نمطي'))));
-
   /* ---------- fills ---------- */
   const fillCards = fills.map((f, i) => fillCard(app, objs, f, i, each, live, commit));
   const fillSec = section('التعبئة',
     ...fillCards,
     row(btn('plus', fills.length ? 'تعبئة إضافية' : 'إضافة تعبئة', () => { each((s) => { s.fills = s.fills || []; s.fills.unshift({ type: 'solid', color: '#1b1b1b', opacity: 1 }); }); commit('إضافة تعبئة'); }, { class: 'small' }),
       fills.length ? btn(null, 'بلا تعبئة', () => { each((s) => { s.fills = []; }); commit('بلا تعبئة'); }, { class: 'small' }) : null),
-    fills.length > 1 ? h('p', { class: 'hint' }, 'التعبئة الأولى في القائمة هي الأعلى.') : null);
+  );
 
   /* ---------- strokes ---------- */
-  const strokeSec = section('الحدود (يمكن أكثر من حد)',
+  const strokeSec = section('الحدود',
     ...strokes.map((s, i) => h('div', { class: 'subcard' },
       row(field('اللون', colorInput(s.color, (c) => { each((x) => { if (x.strokes[i]) x.strokes[i].color = c; }); commit('لون الحد'); }, { onInput: (c) => { each((x) => { if (x.strokes[i]) x.strokes[i].color = c; }); live(); } })),
         field('الموضع', select([['outside', 'خارج'], ['center', 'منتصف'], ['inside', 'داخل']], s.align || 'center', (v) => { each((x) => { if (x.strokes[i]) x.strokes[i].align = v; }); commit('موضع الحد'); })),
@@ -79,13 +43,13 @@ export function styleEditor(app, objs) {
       each((x) => { x.strokes = x.strokes || []; x.strokes.push({ color: x.strokes.length ? '#d4af37' : '#111111', width: x.strokes.length ? 6 : 4, align: 'outside', cap: 'round', join: 'round' }); });
       commit('إضافة حد');
     }, { class: 'small' })),
-    strokes.length > 1 ? h('p', { class: 'hint' }, 'الحدود الخارجية تتراكم: الأول ملاصق للشكل والذي بعده حوله، فتصنع «حد ذهبي داخله حد أسود».') : null);
+  );
 
   /* ---------- effects ---------- */
   const fx = effectsSection(app, objs, st, each, live, commit);
 
   const opacity = slider('شفافية العنصر', Math.round((st.opacity ?? 1) * 100), { min: 0, max: 100, unit: '%', onInput: (v) => { each((s) => { s.opacity = v / 100; }); live(); }, onChange: () => app.preview('شفافية') });
-  return h('div', {}, presets, fillSec, strokeSec, ...fx, colorLibrary(app, objs, each, commit), ...more.map((fn) => fn(app, objs)).filter(Boolean), section('', opacity));
+  return h('div', {}, fillSec, strokeSec, ...fx, ...more.map((fn) => fn(app, objs)).filter(Boolean), section('', opacity));
 }
 
 setPreviewCSS((s) => previewCSS(s));
@@ -128,7 +92,6 @@ function fillCard(app, objs, f, i, each, live, commit) {
   if (f.type === 'solid') {
     kids.push(row(field('اللون', colorInput(f.color, (c) => setF({ color: c }, true), { onInput: (c) => setF({ color: c }) })),
       field('الشفافية', slider('', Math.round((f.opacity ?? 1) * 100), { min: 0, max: 100, onInput: (v) => setF({ opacity: v / 100 }), onChange: () => app.preview('شفافية') }))));
-    kids.push(swatchRow((c) => setF({ color: c }, true)));
   }
   if (f.type === 'linear' || f.type === 'radial') {
     const stops = f.stops || [];
@@ -178,17 +141,3 @@ function effectsSection(app, objs, st, each, live, commit) {
   return out;
 }
 
-function colorLibrary(app, objs, each, commit) {
-  const mine = app.palette || [];
-  const save = async (list) => { app.palette = list; await Store.setMisc('palette', list); app.render({ panels: true }); };
-  const apply = (c) => { each((s) => { s.fills = [{ type: 'solid', color: c, opacity: 1 }, ...(s.fills || []).slice(1)]; }); commit('لون من المكتبة'); };
-  const current = objs[0].style.fills?.[0] ? fillColor(objs[0].style.fills[0]) : null;
-  return section('مكتبة الألوان',
-    h('div', { class: 'palrow' }, h('small', {}, 'لوحتي'),
-      h('div', { class: 'swatches' }, mine.map((c, k) => h('button', { type: 'button', class: 'sw', style: { background: c }, title: `${c} — ضغطة مطوّلة للحذف`, onClick: () => apply(c),
-        onContextmenu: (e) => { e.preventDefault(); save(mine.filter((_, j) => j !== k)); toast('حُذف اللون من لوحتك'); } })),
-      current ? h('button', { type: 'button', class: 'sw add', title: 'أضف اللون الحالي إلى لوحتي', onClick: () => { if (!mine.includes(current)) save([...mine, current]); toast('أُضيف اللون إلى لوحتك'); } }, '+') : null)),
-    ...DEFAULT_PALETTES.map((p) => h('div', { class: 'palrow' }, h('small', {}, p.name),
-      h('div', { class: 'swatches' }, p.colors.map((c) => h('button', { type: 'button', class: 'sw', style: { background: c }, title: c, onClick: () => apply(c) }))))),
-    h('p', { class: 'hint' }, 'الضغط المطوّل (أو الزر الأيمن) على لون في «لوحتي» يحذفه.'));
-}

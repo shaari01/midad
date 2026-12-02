@@ -174,7 +174,7 @@ export function convertSelection(app) {
   }
   app.selection = ids;
   app.commit('تحويل إلى أشكال');
-  toast('تم التحويل إلى أشكال. يمكنك الآن تعديل النقاط.');
+  toast('حُوّل');
   app.render({ panels: true });
 }
 

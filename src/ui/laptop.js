@@ -4,12 +4,12 @@
 // resize, a status bar, right-click on layers and editable shortcuts.
 import { h, btn, icon, toast, openSheet } from './dom.js';
 import { tr } from './i18n.js';
-import { CATS, catItems, shortcutsSheet } from './chrome.js';
+import { CATS, catItems, shortcutsSheet, toolTap, openSettings, Clip, flip } from './chrome.js';
 import { TOOLBAR } from '../tools/index.js';
 import { Store } from '../core/store.js';
 import { toSVG } from '../core/export.js';
 import { mul, translate, scaleM, rotateM } from '../core/model.js';
-import { aboutDialog } from './menus.js';
+import { aboutDialog, newProjectDialog, projectsDialog, saveAsDialog } from './menus.js';
 
 const isLaptop = () => document.body.classList.contains('laptop');
 
@@ -58,17 +58,38 @@ export function menuBar(app, extra) {
     if (it.tool) { const k = toolKeys(app)[it.tool]?.key; return k ? k.toUpperCase() : ''; }
     const m = /\((Ctrl[^)]*|Delete)\)/.exec(tr(it.hint || '')); return m ? m[1] : '';
   };
-  const fromCat = (id) => () => catItems(app, id).filter((it) => !it.tool || it.tool).map((it) => ({
-    label: it.label, icon: it.icon, key: keyOf(it), disabled: it.disabled, active: it.tool ? app.tool === it.tool : it.active,
-    run: () => { if (it.tool) app.setTool(it.tool); else it.run(); },
+  const fromCat = (id) => () => catItems(app, id).filter((it) => it && !it.sep && it.label).map((it) => ({
+    label: it.name || it.label, icon: it.icon, key: keyOf(it), active: it.tool ? app.tool === it.tool : it.on?.(app),
+    run: () => toolTap(app, it, null),
   }));
   const MENUS = [
-    ['ملف', fromCat('home')],
-    ['تحرير', fromCat('edit')],
+    ['ملف', () => [
+      { label: 'جديد', icon: 'new', key: 'Ctrl+N', run: () => newProjectDialog(app) },
+      { label: 'فتح', icon: 'open', key: 'Ctrl+O', run: () => projectsDialog(app) },
+      { label: 'حفظ', icon: 'save', key: 'Ctrl+S', run: () => app.saveNow().then(() => toast('حُفظ')) },
+      { label: 'حفظ باسم', icon: 'export', key: 'Ctrl+Shift+S', run: () => saveAsDialog(app) },
+      { sep: true },
+      { label: 'إعدادات', icon: 'settings', run: () => openSettings(app) },
+    ]],
+    ['تحرير', () => [
+      { label: 'تراجع', icon: 'undo', key: 'Ctrl+Z', run: () => app.undo() },
+      { label: 'إعادة', icon: 'redo', key: 'Ctrl+Y', run: () => app.redo() },
+      { sep: true },
+      { label: 'نسخ', icon: 'copy', key: 'Ctrl+C', run: () => Clip.copy(app) },
+      { label: 'لصق', icon: 'paste', key: 'Ctrl+V', run: () => Clip.paste(app) },
+      { label: 'قص', icon: 'cut', key: 'Ctrl+X', run: () => Clip.cut(app) },
+      { label: 'تكرار', icon: 'copyPlus', key: 'Ctrl+D', run: () => app.duplicateSelection() },
+      { label: 'حذف', icon: 'trash', key: 'Delete', run: () => app.deleteSelection() },
+      { label: 'تحديد الكل', icon: 'squareDashed', key: 'Ctrl+A', run: () => { app.select(app.doc.objects.filter((o) => !o.locked && o.visible !== false).map((o) => o.id)); app.render({ panels: true }); } },
+      { sep: true },
+      { label: 'تجميع', icon: 'group', key: 'Ctrl+G', run: () => app.emit('group') },
+      { label: 'فك التجميع', icon: 'ungroup', key: 'Ctrl+Shift+G', run: () => app.emit('ungroup') },
+      { label: 'قلب أفقي', icon: 'flipH', run: () => flip(app, 'h') },
+      { label: 'قلب رأسي', icon: 'flipV', run: () => flip(app, 'v') },
+    ]],
     ['نص', fromCat('text')],
-    ['شكل', fromCat('shape')],
+    ['صورة وشكل', fromCat('media')],
     ['مظهر', fromCat('look')],
-    ['أدوات', fromCat('tools')],
     ['عرض', () => [
       ...fromCat('page')(),
       { sep: true },

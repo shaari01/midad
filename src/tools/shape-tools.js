@@ -43,7 +43,7 @@ export const ShapeBuilderTool = {
     if (app.selection.length < 2) {
       const hit = cv.hitObject(ev.e, ev.x, ev.y);
       if (hit) app.select([...app.selection, hit.id]);
-      if (app.selection.length < 2) toast('المس الأشكال المتداخلة لتحديدها (اثنان أو أكثر)');
+      if (app.selection.length < 2) toast('حدّد شكلين');
       return;
     }
     const st = this.state(app);
@@ -134,7 +134,7 @@ export const KnifeTool = strokeTool('knife', (cv, pts) => {
     newIds.push(...objs.map((x) => x.id));
     n++;
   }
-  if (!n) { toast('مرّر السكين عبر شكل بالكامل لقطعه'); cv.drawOverlay(); return; }
+  if (!n) { toast('مرّر عبر الشكل'); cv.drawOverlay(); return; }
   app.selection = newIds;
   app.commit('قطع بالسكين');
   app.render({ panels: true });

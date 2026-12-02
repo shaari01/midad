@@ -2,6 +2,7 @@
 // guides, grid, reference image, and pointer dispatch to the active tool.
 import { renderObject } from '../core/render.js';
 import { worldBounds, unionBounds } from '../core/geometry.js';
+import { mul } from '../core/model.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const RULER = 22;
@@ -252,12 +253,15 @@ export class Canvas {
     svg.addEventListener('pointerdown', (e) => {
       svg.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.tapTrack(e);
       if (this.pointers.size === 2) {
         this.tool.cancel?.(this);
-        this.gesture = this.startPinch();
+        if (this.drag?.kind === 'tool') this.app.revert();
+        this.drag = null;
+        this.gesture = this.startPinch(e);
         return;
       }
-      if (this.pointers.size > 2) return;
+      if (this.pointers.size > 2) { this.gesture = { move() {}, end() {} }; return; }
       const ev = this.ev(e);
       // rulers → new guide
       const ruler = e.target.closest?.('[data-ruler]');
@@ -286,6 +290,7 @@ export class Canvas {
     });
     svg.addEventListener('pointermove', (e) => {
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.tapMove(e);
       if (this.gesture) { this.gesture.move(); return; }
       const ev = this.ev(e);
       if (!this.drag) { this.safe('hover', ev); return; }
@@ -305,7 +310,9 @@ export class Canvas {
     });
     const up = (e) => {
       this.pointers.delete(e.pointerId);
-      if (this.gesture) { if (this.pointers.size === 0) this.gesture = null; return; }
+      const tap = this.tapEnd(e);
+      if (this.gesture) { if (this.pointers.size === 0) { this.gesture.end?.(); this.gesture = null; } return; }
+      if (tap === 'long') { this.drag = null; return; }
       const d = this.drag;
       this.drag = null;
       if (!d) return;
@@ -320,7 +327,7 @@ export class Canvas {
       } else if (d.kind === 'tool') this.safe('up', ev);
     };
     svg.addEventListener('pointerup', up);
-    svg.addEventListener('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.tool.cancel?.(this); this.drag = null; if (!this.pointers.size) this.gesture = null; });
+    svg.addEventListener('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.tool.cancel?.(this); this.drag = null; this.tap = null; clearTimeout(this.longT); if (!this.pointers.size) this.gesture = null; });
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = svg.getBoundingClientRect();
@@ -339,14 +346,78 @@ export class Canvas {
     window.addEventListener('keyup', (e) => { if (e.code === 'Space') this.spaceDown = false; });
   }
 
-  startPinch() {
+  /* ---------------- gestures (التصحيحات الموحّدة §4) ----------------
+   * a quick tap with two fingers = undo, with three = redo; a quick pinch fits
+   * the artboard; a slow pinch zooms; two fingers on the selected element scale
+   * and rotate it; a long press with one finger opens the context menu. */
+  gesturesOn() { return this.app.settings.gestures !== false; }
+  tapTrack(e) {
+    if (e.pointerType !== 'touch') return;
+    if (this.pointers.size === 1) {
+      this.tap = { t: performance.now(), n: 1, start: new Map([[e.pointerId, [e.clientX, e.clientY]]]), moved: false };
+      clearTimeout(this.longT);
+      this.longT = setTimeout(() => {
+        const t = this.tap;
+        if (!t || t.moved || t.n !== 1 || this.pointers.size !== 1 || !this.gesturesOn()) return;
+        t.long = true;
+        if (this.drag?.kind === 'tool') { this.tool.cancel?.(this); this.app.revert(); }
+        this.drag = null;
+        navigator.vibrate?.(15);
+        this.app.emit('longpress', { clientX: e.clientX, clientY: e.clientY, pointerType: 'touch', target: e.target });
+      }, 550);
+    } else if (this.tap) { this.tap.n = Math.max(this.tap.n, this.pointers.size); this.tap.start.set(e.pointerId, [e.clientX, e.clientY]); clearTimeout(this.longT); }
+  }
+  tapMove(e) {
+    const t = this.tap; if (!t) return;
+    const p = t.start.get(e.pointerId);
+    if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 12) { t.moved = true; clearTimeout(this.longT); }
+  }
+  tapEnd() {
+    const t = this.tap;
+    if (!t) return null;
+    if (this.pointers.size) return t.long ? 'long' : null;
+    this.tap = null; clearTimeout(this.longT);
+    if (t.long) return 'long';
+    if (!this.gesturesOn() || t.moved || performance.now() - t.t > 300) return null;
+    if (t.n === 2 && !t.pinched) { this.app.undo(); flash('↶'); return 'undo'; }
+    if (t.n === 3) { this.app.redo(); flash('↷'); return 'redo'; }
+    return null;
+  }
+
+  startPinch(e) {
     const pts = () => [...this.pointers.values()];
     const r = this.svg.getBoundingClientRect();
     const [a, b] = pts();
     const d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    const ang0 = Math.atan2(b.y - a.y, b.x - a.x);
     const c0 = [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top];
     const z0 = this.z, tx0 = this.tx, ty0 = this.ty;
+    const t0 = performance.now();
     this.drag = null;
+    // two fingers on the selected element (touch): scale and rotate it
+    const sel = this.app.selected.filter((o) => !o.locked);
+    const [dx0, dy0] = this.toDoc(c0[0], c0[1]);
+    const onSel = e?.pointerType === 'touch' && sel.length && this.app.tool === 'select' && sel.some((o) => { const bb = worldBounds(o); const pad = 24 / this.z; return dx0 >= bb.x - pad && dx0 <= bb.x + bb.w + pad && dy0 >= bb.y - pad && dy0 <= bb.y + bb.h + pad; });
+    if (onSel) {
+      const base = sel.map((o) => o.m.slice());
+      let moved = false;
+      return {
+        move: () => {
+          const [p, q] = pts(); if (!q) return;
+          const k = (Math.hypot(p.x - q.x, p.y - q.y) || 1) / d0;
+          const rot = Math.atan2(q.y - p.y, q.x - p.x) - ang0;
+          const c = this.toDoc((p.x + q.x) / 2 - r.left, (p.y + q.y) / 2 - r.top);
+          if (Math.abs(k - 1) > 0.02 || Math.abs(rot) > 0.02) moved = true;
+          if (this.tap) this.tap.pinched = moved;
+          const cos = Math.cos(rot) * k, sin = Math.sin(rot) * k;
+          // about the first centre, then follow the fingers
+          const M = [cos, sin, -sin, cos, c[0] - (cos * dx0 - sin * dy0), c[1] - (sin * dx0 + cos * dy0)];
+          sel.forEach((o, i) => { o.m = mul(M, base[i]); });
+          this.app.render();
+        },
+        end: () => { if (moved) { this.app.commit('تحجيم وتدوير'); this.app.render({ panels: true }); } },
+      };
+    }
     return {
       move: () => {
         const [p, q] = pts();
@@ -354,14 +425,29 @@ export class Canvas {
         const d = Math.hypot(p.x - q.x, p.y - q.y) || 1;
         const c = [(p.x + q.x) / 2 - r.left, (p.y + q.y) / 2 - r.top];
         const nz = Math.min(64, Math.max(0.02, (z0 * d) / d0));
+        if (this.tap && (Math.abs(d / d0 - 1) > 0.08 || Math.hypot(c[0] - c0[0], c[1] - c0[1]) > 12)) this.tap.pinched = true;
         // keep the doc point under the initial centre under the current centre
         const docX = (c0[0] - tx0) / z0, docY = (c0[1] - ty0) / z0;
         this.z = nz; this.tx = c[0] - docX * nz; this.ty = c[1] - docY * nz;
+        this.lastPinch = d / d0;
         this.draw();
         this.app.emit('zoom', this.z);
       },
+      end: () => {
+        // a quick pinch (in or out, released within 300 ms) fits the artboard
+        const k = this.lastPinch || 1; this.lastPinch = 1;
+        if (this.gesturesOn() && performance.now() - t0 < 300 && (k > 1.25 || k < 0.8)) { this.fit(); flash('⤢'); }
+      },
     };
   }
+}
+
+/** A tiny sign that a gesture did something (↶ ↷ ⤢). */
+function flash(ch) {
+  const el = document.createElement('div');
+  el.className = 'gflash'; el.textContent = ch;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 600);
 }
 
 export const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;

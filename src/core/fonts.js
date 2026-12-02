@@ -5,9 +5,9 @@ import * as hb from 'harfbuzzjs';
 export const BUILTIN_FONTS = [
   { id: 'amiri', name: 'الأميري', style: 'نسخ', file: 'Amiri-Regular.ttf', license: 'SIL OFL 1.1 — Khaled Hosny' },
   { id: 'arefruqaa', name: 'عارف رقعة', style: 'رقعة', file: 'ArefRuqaa-Regular.ttf', license: 'SIL OFL 1.1 — Abdullah Aref' },
-  { id: 'laylathuluth', name: 'ليلى ثلث', style: 'ثلث', file: 'LaylaThuluth.ttf', license: 'SIL OFL 1.1 — Mohammed Isam' },
-  { id: 'layladiwani', name: 'ليلى ديواني', style: 'ديواني', file: 'LaylaDiwani.ttf', license: 'SIL OFL 1.1 — Mohammed Isam' },
-  { id: 'nastaliq', name: 'نوتو نستعليق', style: 'فارسي (نستعليق)', file: 'NotoNastaliqUrdu.ttf', license: 'SIL OFL 1.1 — Google' },
+  { id: 'thuluth', name: 'ثلث مشرف', style: 'ثلث', file: 'AMoshrefThulth.ttf', license: 'SIL OFL 1.1 — Ali Moshref' },
+  { id: 'diwani', name: 'ديواني 2', style: 'ديواني', file: 'Diwani2.ttf', license: 'Future Soft Egypt 1998 (رفعه أ. علي)' },
+  { id: 'nastaliq', name: 'عماد نستعليق', style: 'فارسي (نستعليق)', file: 'UrduEmadNastaliq.ttf', license: 'غير مذكورة في الملف (رفعه أ. علي)' },
   { id: 'satarekufic', name: 'ستاره كوفي', style: 'كوفي مربع', file: 'SatareKUFIC-Bold.ttf', license: 'SIL OFL 1.1 — The Satare KUFIC Project Authors' },
   // soft modern fonts: offered to the user, shown only once chosen (up to five)
   { id: 'elmessiri', name: 'المسيري', style: 'لين حديث', file: 'ElMessiri.ttf', license: 'SIL OFL 1.1 — Mohamed Gaber', soft: true },
@@ -16,6 +16,8 @@ export const BUILTIN_FONTS = [
   { id: 'lalezar', name: 'لاله‌زار', style: 'لين مستدير', file: 'Lalezar-Regular.ttf', license: 'SIL OFL 1.1 — Borna Izadpanah', soft: true },
   { id: 'cairo', name: 'القاهرة', style: 'لين بسيط', file: 'Cairo.ttf', license: 'SIL OFL 1.1 — Mohamed Gaber', soft: true },
 ];
+/** Old ids kept so earlier projects still open in the replacement font. */
+const ALIAS = { laylathuluth: 'thuluth', layladiwani: 'diwani' };
 export const SOFT_FONTS = BUILTIN_FONTS.filter((f) => f.soft);
 let softChosen = new Set();
 /** The soft fonts the user chose to keep (the rest stay out of the lists). */
@@ -44,7 +46,7 @@ export function listFonts({ all = false } = {}) {
 }
 
 export function fontInfo(id) {
-  return listFonts({ all: true }).find((f) => f.id === id) || BUILTIN_FONTS[0];
+  return listFonts({ all: true }).find((f) => f.id === (ALIAS[id] || id)) || BUILTIN_FONTS[0];
 }
 
 /** Build a font handle from raw bytes. */
@@ -84,7 +86,7 @@ export async function loadFont(id) {
   const p = (async () => {
     const u = userFonts.get(id);
     if (u) return makeHandle(id, u.data);
-    const info = BUILTIN_FONTS.find((f) => f.id === id) || BUILTIN_FONTS[0];
+    const info = BUILTIN_FONTS.find((f) => f.id === (ALIAS[id] || id)) || BUILTIN_FONTS[0];
     const data = await fetcher(baseUrl + info.file);
     return makeHandle(info.id, data);
   })();

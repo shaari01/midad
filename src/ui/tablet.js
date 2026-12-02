@@ -2,7 +2,7 @@
 // tools in a column, layers / properties on the other side (fold with one
 // tap), small floating panels that can be dragged and closed, two side
 // sliders for brush size and opacity, S Pen options, optional isolation.
-import { h, btn, icon } from './dom.js';
+import { h, btn, icon, colorInput } from './dom.js';
 import { tr } from './i18n.js';
 
 /* ------------------------------ floating panels ------------------------------ */
@@ -46,19 +46,12 @@ export function colorFloat(app, anchor) {
     if (o?.style?.fills?.[0]?.type === 'solid') return { get: () => o.style.fills[0].color, set: (c) => { o.style.fills[0].color = c; } };
     return { get: () => app.settings.penColor || '#1b1b1b', set: (c) => { app.settings.penColor = c; app.saveSettings?.(); } };
   };
-  const swatches = ['#1b1b1b', '#ffffff', '#E6B422', '#b8860b', '#8b0000', '#c0392b', '#0b6e4f', '#1f4e79', '#5b2c6f', '#7f8c8d'];
-  const recent = [...new Set([...(app.palette || []), ...swatches])].slice(0, 20);
-  const inp = h('input', { type: 'color', value: target().get(), 'aria-label': 'اللون' });
   const apply = (c, final) => {
-    const t = target(); t.set(c); inp.value = c;
+    target().set(c);
     if (app.one) { app.render(); if (final) app.commit('لون'); }
   };
-  inp.addEventListener('input', () => apply(inp.value, false));
-  inp.addEventListener('change', () => apply(inp.value, true));
-  const grid = h('div', { class: 'fpswatches' }, recent.map((c) => h('button', {
-    type: 'button', class: 'fpsw', style: `background:${c}`, title: c, 'aria-label': c, onClick: () => apply(c, true),
-  })));
-  return floatPanel('color', 'اللون', h('div', { class: 'fpbody' }, inp, grid), anchor);
+  const pick = colorInput(target().get(), (c) => apply(c, true), { onInput: (c) => apply(c, false) });
+  return floatPanel('color', 'اللون', h('div', { class: 'fpbody' }, pick), anchor);
 }
 
 /* ------------------------------ Procreate side sliders ------------------------------ */

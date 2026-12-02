@@ -6,6 +6,13 @@ export const doc = (page) => page.evaluate(() => JSON.parse(JSON.stringify(windo
 export const openProps = async (page, vp) => { if (vp === 'phone') { await page.evaluate(() => window.midad.toggleDrawer('props', true)); await page.waitForTimeout(350); } };
 export const closeDrawer = async (page, vp) => { if (vp === 'phone') { await page.evaluate(() => window.midad.toggleDrawer(null)); await page.waitForTimeout(350); } };
 export const clickBtn = (page, label) => page.locator(`.side button:visible, .sheet button:visible`).filter({ hasText: label }).first().click();
+/** «مكتبتي» from the image tool's small menu (صورة وشكل ← صورة). */
+export async function openLib(page) {
+  await page.locator('.catbar [data-cat=media]:visible').first().click();
+  await page.locator('[data-item=image]:visible').first().click();
+  await page.locator('.ctxmenu .cmi').filter({ hasText: 'مكتبتي' }).click();
+  await page.waitForSelector('.libtabs');
+}
 export async function stageBox(page) { return page.locator('#canvas').boundingBox(); }
 export async function screenOf(page, x, y) {
   const [sx, sy] = await page.evaluate(([a, b]) => window.midad.canvas.toScreen(a, b), [x, y]);
@@ -38,8 +45,8 @@ export const scenarios = [
       expect(n > 0, 'starter text not rendered');
       const dir = await page.evaluate(() => getComputedStyle(document.body).direction);
       expect(dir === 'rtl', 'UI must be RTL');
-      const small = await page.evaluate(() => [...document.querySelectorAll('.toolbar .btn:not(.hidden), .bottombar .btn, .topbar .btn')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.width < 40 || r.height < 40).length);
-      expect(small === 0, `${small} buttons smaller than 40px`);
+      const bad = await page.evaluate(() => [...document.querySelectorAll('.toolbar .btn:not(.hidden), .bottombar .btn, .topbar .btn')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.width > 36.5 || r.height > 36.5 || r.width < 30 || r.height < 30).length);
+      expect(bad === 0, `${bad} buttons outside 30–36px (التصحيحات §2)`);
       await shot('start');
     },
   },
@@ -56,7 +63,10 @@ export const scenarios = [
       await ta.blur();
       let d = await doc(page);
       expect(d.objects.length === 1 && d.objects[0].text === 'محمد رسول الله', 'text not set');
-      await page.locator('.fontbtn:visible').click();
+      // the phone wrote on the isolation page: ✓ first
+      if (await page.locator('.isotop .isook:visible').count()) { await page.locator('.isotop .isook').click(); await page.waitForTimeout(300); }
+      await page.locator('.catbar [data-cat=text]:visible').first().click();
+      await page.locator('[data-item=font]:visible').first().click();
       await page.locator('.fontcard', { hasText: 'عارف رقعة' }).click();
       await page.waitForTimeout(300);
       d = await doc(page);
@@ -119,19 +129,25 @@ export const scenarios = [
     async run({ page, expect }) {
       await fresh(page);
       await addText(page, 'خط');
-      await page.locator('.topbar button[aria-label="تصدير"]').click();
-      let f = await download(page, () => page.locator('.sheet button', { hasText: 'SVG كامل' }).click());
+      // «حفظ باسم»: a name and a format (التصحيحات §5)
+      const saveAs = async (fmt) => {
+        await page.locator('.topbar .homebtn').click();
+        await page.locator('.strow').filter({ hasText: 'حفظ باسم' }).click();
+        await page.locator(`.fmtchips [data-fmt="${fmt}"]`).click();
+        return download(page, () => page.locator('.sheet .btn.primary').click());
+      };
+      let f = await saveAs('svg');
       const svg = f.data.toString();
       expect(svg.includes('<path') && svg.includes('viewBox="0 0 1080 1080"'), 'bad svg ' + f.name);
-      f = await download(page, () => page.locator('.sheet button', { hasText: 'SVG مبسّط' }).click());
+      f = await saveAs('svg-simple');
       expect(!f.data.toString().includes('<use'), 'simple svg should not use <use>');
-      f = await download(page, () => page.locator('.sheet button', { hasText: 'PNG شفاف' }).click());
+      f = await saveAs('png');
       expect(f.data.slice(1, 4).toString() === 'PNG' && f.data.readUInt32BE(16) === 4000, 'png not 4000px');
-      f = await download(page, () => page.locator('.sheet button', { hasText: 'PDF متجهي' }).click());
+      f = await saveAs('gif');
+      expect(f.data.slice(0, 3).toString() === 'GIF', 'bad gif');
+      f = await saveAs('pdf');
       expect(f.data.slice(0, 4).toString() === '%PDF', 'bad pdf');
-      await page.keyboard.press('Escape');
-      await page.locator('.topbar .homebtn').click();
-      f = await download(page, () => page.locator('.homepanel .hrow', { hasText: 'حفظ ملف المشروع' }).click());
+      f = await saveAs('file');
       const j = JSON.parse(f.data.toString());
       expect(j.format === 'midad' && j.doc.objects.length === 1, 'bad project file');
     },
@@ -311,9 +327,9 @@ scenarios.push({
     const id = await addText(page, 'الله نور', { size: 220, m: [1, 0, 0, 1, 120, 300] });
     await page.evaluate((i) => window.midad.app.select(i), id);
     await openProps(page, vp);
-    await page.locator('.preset:visible', { hasText: 'ذهب مذهّب' }).click();
+    // presets are gone (التصحيحات §3): a gradient fill and one stroke set directly
+    await page.evaluate(() => { const o = window.midad.app.one; o.style.fills = [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#f7d774' }, { offset: 1, color: '#8a6a00' }], opacity: 1 }]; o.style.strokes = [{ color: '#3b2a00', width: 6, opacity: 1 }]; o.style.shadow = { dx: 6, dy: 8, blur: 6, color: '#000000', opacity: 0.4 }; window.midad.app.commit('t'); window.midad.app.render({ panels: true }); });
     let o = (await doc(page)).objects[0];
-    expect(o.style.fills[0].type === 'linear' && o.style.strokes.length === 1, 'preset not applied');
     expect(await page.locator('#content linearGradient').count() > 0, 'gradient not rendered');
     await clickBtn(page, 'حدّ إضافي');
     o = (await doc(page)).objects[0];
@@ -484,7 +500,7 @@ scenarios.push({
   async run({ page, expect, vp, shot }) {
     await fresh(page);
     await page.locator('.catbar button[title="نص"]:visible').first().click();
-    const ok = await page.evaluate(async () => { const b = [...document.querySelectorAll('button')].find((x) => x.title?.startsWith('رمز') && x.offsetParent); if (b) { b.click(); return true; } return false; });
+    const ok = await page.evaluate(async () => { const b = [...document.querySelectorAll('button')].find((x) => x.title?.startsWith('رموز') && x.offsetParent); if (b) { b.click(); return true; } return false; });
     expect(ok, 'glyph button not found in the text category');
     await page.waitForSelector('.glyphgrid .glyph', { timeout: 8000 });
     expect(await page.locator('.glyphgrid .glyph').count() >= 2, 'few letter forms');
@@ -534,26 +550,20 @@ scenarios.push({
   phase: 6, id: 'chrome', name: 'القائمة الرئيسية والإعدادات والقائمة اليمنى وطبقة جديدة',
   async run({ page, vp, expect, shot }) {
     await fresh(page);
+    // the home button opens the home menu (التصحيحات §5)
     await page.locator('.topbar .homebtn').click();
-    if (vp === 'phone') {
-      // the phone's home button opens the start screen
-      await page.waitForSelector('.startscreen .stactions .btn');
-      await shot('home');
-      await page.locator('.startscreen .btn').filter({ hasText: 'إعدادات التطبيق' }).click();
-    } else {
-      await page.waitForSelector('.homepanel .hrow');
-      expect(await page.locator('.homepanel .hrow').count() >= 10, 'home menu rows missing');
-      await shot('home');
-      await page.locator('.homepanel .hrow').filter({ hasText: 'الإعدادات' }).click();
-    }
+    await page.waitForSelector('.startscreen .strows .strow');
+    expect(await page.locator('.strow').count() >= 6, 'home menu rows missing');
+    await shot('home');
+    await page.locator('.strow').filter({ hasText: 'إعدادات' }).click();
     await page.locator('.sheet select').nth(1).selectOption('light');
     expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'light', 'theme did not switch');
     await page.locator('.sheet select').nth(1).selectOption('dark');
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.midad.closeStart());
     // layers +
-    if (vp === 'phone') { await page.evaluate(() => window.midad.toggleDrawer('layers', true)); await page.waitForTimeout(350); }
-    await page.locator('button[aria-label="طبقة نص جديدة"]:visible, button[title="طبقة نص جديدة"]:visible').first().click();
+    if (vp === 'phone') { await page.locator('.lsadd').click(); await page.locator('.popmenu .cmi').filter({ hasText: 'نص' }).click(); }
+    else await page.locator('button[aria-label="طبقة نص جديدة"]:visible, button[title="طبقة نص جديدة"]:visible').first().click();
     await page.waitForTimeout(200);
     const d = await doc(page);
     expect(d.objects.length === 1 && d.objects[0].type === 'text', 'new text layer not added');
@@ -588,15 +598,15 @@ scenarios.push({
     await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.render({ panels: true }); }, id);
     await openProps(page, vp);
     const before = JSON.stringify((await doc(page)).objects[0].style);
-    await page.locator('.side .preset:visible').nth(1).click();
-    expect(await page.locator('.pvbar:visible').count() === 1, 'no preview bar after a preset');
-    expect(JSON.stringify((await doc(page)).objects[0].style) !== before, 'preset not shown live');
+    await clickBtn(page, 'إضافة حدّ');
+    expect(await page.locator('.pvbar:visible').count() === 1, 'no preview bar after a change');
+    expect(JSON.stringify((await doc(page)).objects[0].style) !== before, 'change not shown live');
     await shot('preset-preview');
     await page.locator('.pvbar .pvno').click();
     expect(JSON.stringify((await doc(page)).objects[0].style) === before, 'cancel did not restore the style');
-    await page.locator('.side .preset:visible').nth(1).click();
+    await clickBtn(page, 'إضافة حدّ');
     await page.locator('.pvbar .pvok').click();
-    expect(JSON.stringify((await doc(page)).objects[0].style) !== before, 'apply lost the preset');
+    expect(JSON.stringify((await doc(page)).objects[0].style) !== before, 'apply lost the change');
     expect(await page.locator('.pvbar:visible').count() === 0, 'bar stays after apply');
     if (vp === 'phone') {
       // a vertical finger swipe over a slider must not change it
@@ -635,19 +645,10 @@ scenarios.push({
     const id = await addText(page, 'خط', { size: 300, m: [1, 0, 0, 1, 300, 300] });
     await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.render({ panels: true }); }, id);
     await openProps(page, vp);
-    // save the current style, then delete it
-    await page.locator('.side .preset.add:visible').click();
-    await page.waitForSelector('.side .preset.mine');
-    expect(await page.locator('.side .preset.mine').count() === 1, 'style not saved');
-    await page.locator('.side .preset.mine .libdel').click();
-    await page.waitForTimeout(150);
-    expect(await page.locator('.side .preset.mine').count() === 0, 'style not deleted');
     await closeDrawer(page, vp);
-    // stickers
-    await page.locator('.catbar button[title="الرئيسية"]:visible').first().click();
-    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.title?.startsWith('مكتبتي') && b.offsetParent).click());
-    await page.waitForSelector('.libtabs');
-    await page.locator('.sheet button').filter({ hasText: 'حفظ المحدد كملصق' }).click();
+    // stickers (saved styles are gone: التصحيحات §3)
+    await openLib(page);
+    await page.locator('.sheet button').filter({ hasText: 'حفظ المحدد' }).click();
     await page.waitForSelector('.libgrid .libcard');
     await shot('stickers');
     await page.locator('.libgrid .libthumb').first().click();
@@ -656,10 +657,10 @@ scenarios.push({
     await page.locator('.pvbar .pvok').click();
     expect((await doc(page)).objects.length === 2, 'sticker not inserted');
     // images: add one from a file, then delete it
-    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.title?.startsWith('مكتبتي') && b.offsetParent).click());
-    await page.locator('.libtabs .chip').filter({ hasText: 'الصور' }).click();
+    await openLib(page);
+    await page.locator('.libtabs .chip').filter({ hasText: 'صور' }).click();
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.sheet button').filter({ hasText: 'إضافة صور' }).click()]);
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.sheet button').filter({ hasText: 'إضافة' }).click()]);
     await fc.setFiles({ name: 'نقطة.png', mimeType: 'image/png', buffer: png });
     await page.waitForSelector('.libgrid .libcard');
     await page.locator('.libgrid .libdel').first().click();
@@ -670,8 +671,7 @@ scenarios.push({
     await page.waitForFunction(() => window.midad?.booted);
     await page.evaluate(() => window.midad.closeStart());
     await page.waitForTimeout(400);
-    await page.locator('.catbar button[title="الرئيسية"]:visible').first().click();
-    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.title?.startsWith('مكتبتي') && b.offsetParent).click());
+    await openLib(page);
     await page.waitForSelector('.libgrid .libcard');
     await page.locator('.libgrid .libdel').first().click();
     await page.waitForTimeout(200);
@@ -684,11 +684,11 @@ const V2 = ['phone', 'tablet', 'laptop'];
 scenarios.push({
   phase: 8, id: 'v2shell', name: 'كلمة: الشاشة الأم والواجهة المناسبة لكل جهاز', viewports: V2, keepStart: true,
   async run({ page, vp, expect, shot }) {
-    await page.waitForSelector('.startscreen .stactions .btn');
-    expect(await page.locator('.startscreen .stactions .btn').count() === 3, 'start screen actions');
+    await page.waitForSelector('.startscreen .strows .strow');
+    expect(await page.locator('.startscreen .strow').count() === 6, 'home menu rows');
     expect((await page.title()).includes('كلمة'), 'title must say كلمة');
     await shot('start');
-    await page.locator('.stcontinue').click();
+    await page.locator('.stclose').click();
     expect(!(await page.locator('.startscreen').count()), 'start screen did not close');
     const mode = await page.evaluate(() => ['mobile', 'tablet', 'laptop'].find((k) => document.body.classList.contains(k)));
     expect(mode === { phone: 'mobile', tablet: 'tablet', laptop: 'laptop' }[vp], `wrong interface ${mode}`);
@@ -700,7 +700,7 @@ scenarios.push({
       // bottom to top: tabs, layers strip, tools
       const y = async (sel) => (await page.locator(sel).boundingBox()).y;
       expect(await y('.bottombar .catbar') > await y('.layerstrip') && await y('.layerstrip') > await y('.toolrow'), 'phone bars out of order');
-      expect(await page.locator('.bottombar .catbar .btn').count() === 7, 'seven tabs');
+      expect(await page.locator('.bottombar .catbar .btn').count() === 4, 'four tabs');
     } else {
       expect(await page.locator('.side').isVisible(), 'side panel hidden');
     }
@@ -717,10 +717,13 @@ scenarios.push({
     expect(await page.locator('.layerstrip .lscard').count() === 2, 'strip cards');
     await page.locator(`.lscard[data-id="${a}"] .lsthumb`).tap();
     expect((await page.evaluate(() => window.midad.app.selection))[0] === a, 'tap did not select');
-    await page.locator(`.lscard[data-id="${a}"] .lsmore`).tap();
+    await page.waitForTimeout(100);
+    await page.locator(`.lscard[data-id="${a}"] .lsthumb`).tap();
     await page.locator('.popmenu .cmi').filter({ hasText: 'تكرار' }).tap();
     expect((await doc(page)).objects.length === 3, 'duplicate from ⋮ failed');
-    await page.locator(`.lscard[data-id="${b}"] .lsmore`).tap();
+    await page.locator(`.lscard[data-id="${b}"] .lsthumb`).tap();
+    await page.waitForTimeout(100);
+    await page.locator(`.lscard[data-id="${b}"] .lsthumb`).tap();
     await page.locator('.popmenu .cmi').filter({ hasText: 'إخفاء' }).tap();
     expect((await doc(page)).objects.find((o) => o.id === b).visible === false, 'hide failed');
     // long press then drag the top card onto the last one
@@ -730,9 +733,9 @@ scenarios.push({
     const before = (await doc(page)).objects.map((o) => o.id).join();
     const cdp = await page.context().newCDPSession(page);
     const pt = (x, y) => [{ x, y, id: 1 }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(first.x + 33, first.y + 40) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(first.x + 23, first.y + 20) });
     await page.waitForTimeout(500);
-    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(first.x + 33 + (last.x - first.x) * i / 8, first.y + 40) });
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(first.x + 23 + (last.x - first.x) * i / 8, first.y + 20) });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForTimeout(200);
     expect((await doc(page)).objects.map((o) => o.id).join() !== before, 'drag did not reorder layers');
@@ -749,14 +752,13 @@ scenarios.push({
     await page.evaluate((id) => window.midad.app.select(id), a);
     const undo0 = await page.evaluate(() => window.midad.app.undoStack.length);
     const enter = async () => {
-      await page.locator('.catbar button[title="مظهر"]:visible').first().tap();
-      await page.locator('.toolrow .btn').filter({ hasText: 'الألوان والتعبئة' }).first().tap();
+      await page.locator('.catbar [data-cat=look]:visible').first().tap();
+      await page.locator('.toolrow [data-item=color]').first().tap();
       await page.waitForSelector('body.isolate .isotop .isook');
     };
     await enter();
     expect(!(await page.locator('.bottombar').isVisible()), 'bottom bars still shown in isolation');
-    const nsec = await page.locator('#props .psec:visible').count();
-    expect(nsec >= 1 && nsec <= 2, `isolation should show only the tool's settings (${nsec} sections shown)`);
+    await page.waitForSelector('.isodock .colorpick .spectrum', { timeout: 3000 });
     const ghost = await page.evaluate(() => [...document.querySelectorAll('#content > [data-id]')].map((e) => e.style.opacity));
     expect(ghost.includes('0.3'), 'rest of the design not ghosted');
     const recolor = () => page.evaluate((id) => { const { app } = window.midad; app.doc.objects.find((o) => o.id === id).style.fills[0].color = '#ff0000'; app.commit('لون'); app.render({ panels: true }); }, a);
@@ -797,8 +799,8 @@ scenarios.push({
     await page.evaluate((id) => window.midad.app.select(id), a);
     const top = await page.evaluate(() => { const t = document.querySelector('.topbar'); return t.scrollWidth - t.clientWidth; });
     expect(top <= 0, `top bar overflows by ${top}px`);
-    expect(await page.locator('.catslot .catbar .btn').count() === 7, 'tabs on top');
-    expect(await page.locator('.toolbar .btn .lbl:visible').count() > 2, 'tool column needs short names');
+    expect(await page.locator('.catslot .catbar .btn').count() === 4, 'tabs on top');
+    expect(await page.locator('.toolbar .btn .lbl:visible').count() === 0, 'tool column: icons only (التصحيحات §2)');
     // side: tabs, then fold with one tap
     await page.locator('.side .tabs [data-tab="layers"]').tap();
     expect(!(await page.locator('.pane-props').isVisible()) && await page.locator('.pane-layers').isVisible(), 'layers tab');
@@ -814,8 +816,11 @@ scenarios.push({
     await page.mouse.move(b0.x + 60, b0.y + 15); await page.mouse.down(); await page.mouse.move(b0.x - 100, b0.y + 215, { steps: 5 }); await page.mouse.up();
     const b1 = await fp.boundingBox();
     expect(Math.abs(b1.y - b0.y - 200) < 4, 'floating panel did not move');
-    await fp.locator('.fpsw').nth(2).tap();
-    expect((await doc(page)).objects[0].style.fills[0].color === '#E6B422', 'swatch did not colour the layer');
+    // one spectrum, no saved swatches (التصحيحات §7): a tap on it colours the layer
+    const sp = await fp.locator('.spectrum').boundingBox();
+    await page.touchscreen.tap(sp.x + 2, sp.y + sp.height / 2);
+    await page.waitForTimeout(150);
+    expect(/^#f[0-9a-f]0[0-9a-f]0[0-9a-f]$/i.test((await doc(page)).objects[0].style.fills[0].color), 'spectrum did not colour the layer: ' + (await doc(page)).objects[0].style.fills[0].color);
     await shot('color');
     await fp.locator('.fphead .btn').tap();
     expect(!(await fp.count()), 'floating panel did not close');
@@ -1002,13 +1007,13 @@ scenarios.push({
       const cb2 = await bounds(page, c);
       const [cx, cy] = await screenOf(page, cb2.x + cb2.w / 2, cb2.y + cb2.h / 2);
       await page.mouse.click(cx, cy, { button: 'right' });
-      await page.locator('.ctxmenu .cmi').filter({ hasText: 'نسخ المظهر' }).click();
+      await page.locator('.ctxmenu .cmi').filter({ hasText: 'المظهر' }).click();
       const t2 = await addText(page, 'خط');
       await page.evaluate((i) => window.midad.app.select(i), t2);
       const tb = await bounds(page, t2);
       const [tx, ty] = await screenOf(page, tb.x + tb.w / 2, tb.y + tb.h / 2);
       await page.mouse.click(tx, ty, { button: 'right' });
-      await page.locator('.ctxmenu .cmi').filter({ hasText: 'لصق المظهر' }).click();
+      await page.locator('.ctxmenu .cmi').filter({ hasText: 'تطبيقه' }).click();
       expect((await doc(page)).objects.find((o) => o.id === t2).style.fills[0].color === '#ff0000', 'paste appearance');
     }
     // perspective 2 and 3 points
@@ -1019,12 +1024,15 @@ scenarios.push({
     // transparent GIF and JPG
     await page.evaluate(() => window.midad.app.select([]));
     await page.keyboard.press('Control+e');
-    let f = await download(page, () => page.locator('.sheet button', { hasText: 'GIF شفاف' }).click());
+    await page.locator('.fmtchips [data-fmt=gif]').click();
+    let f = await download(page, () => page.locator('.sheet .btn.primary').click());
     expect(f.data.slice(0, 6).toString() === 'GIF89a', 'not a GIF');
     // graphic control extension with the transparency flag
     const i = f.data.indexOf(Buffer.from([0x21, 0xf9, 0x04]));
     expect(i > 0 && (f.data[i + 3] & 1) === 1, 'GIF is not transparent');
-    f = await download(page, () => page.locator('.sheet button', { hasText: 'JPG بخلفية' }).click());
+    await page.keyboard.press('Control+e');
+    await page.locator('.fmtchips [data-fmt=jpg]').click();
+    f = await download(page, () => page.locator('.sheet .btn.primary').click());
     expect(f.data[0] === 0xff && f.data[1] === 0xd8, 'not a JPG');
   },
 });
@@ -1038,7 +1046,7 @@ scenarios.push({
     await page.evaluate(() => window.midad.openFontPicker(window.midad.app.one));
     await page.waitForSelector('.softnote');
     const names = await page.locator('.fontlist .fontcard strong').allTextContents();
-    for (const n of ['الأميري', 'عارف رقعة', 'ليلى ثلث', 'ليلى ديواني', 'نوتو نستعليق', 'ستاره كوفي']) expect(names.includes(n), `missing ${n}`);
+    for (const n of ['الأميري', 'عارف رقعة', 'ثلث مشرف', 'ديواني 2', 'عماد نستعليق', 'ستاره كوفي']) expect(names.includes(n), `missing ${n}`);
     expect(!names.includes('المسيري') && !names.includes('القاهرة'), 'soft fonts shown before choosing');
     // every built-in font must draw a preview
     await page.waitForFunction(() => document.querySelectorAll('.fontlist .fontcard .fprev svg path').length >= 6, null, { timeout: 15000 });
@@ -1055,7 +1063,7 @@ scenarios.push({
     const names2 = await page.locator('.fontlist .fontcard strong').allTextContents();
     expect(names2.includes('المسيري') && names2.includes('القاهرة') && !names2.includes('جمهورية'), 'soft choice not applied');
     // apply each new spec font and make sure the text draws
-    for (const [n, id] of [['ليلى ثلث', 'laylathuluth'], ['ليلى ديواني', 'layladiwani'], ['ستاره كوفي', 'satarekufic']]) {
+    for (const [n, id] of [['ثلث مشرف', 'thuluth'], ['ديواني 2', 'diwani'], ['ستاره كوفي', 'satarekufic']]) {
       if (!(await page.locator('.fontlist').count())) await page.evaluate(() => window.midad.openFontPicker(window.midad.app.one));
       await page.locator('.fontlist .fontcard', { hasText: n }).click();
       await page.waitForTimeout(300);
@@ -1076,16 +1084,133 @@ scenarios.push({
     await page.evaluate(() => window.midad.app.emit('guide'));
     await page.waitForSelector('.guide .gsec');
     const secs = await page.locator('.guide .gsec h3').allTextContents();
-    for (const n of ['شريط الأدوات', 'الرئيسية', 'تعديل', 'نص', 'شكل', 'مظهر', 'أدوات']) expect(secs.some((s) => s.includes(n)), `missing section ${n}`);
+    for (const n of ['شريط الأدوات', 'نص', 'صورة وشكل', 'مظهر', 'صفحة']) expect(secs.some((s) => s.includes(n)), `missing section ${n}`);
     const rows = await page.locator('.guide .grow').count();
     expect(rows > 100, `only ${rows} rows`);
     expect((await page.locator('.guide .grow .gic svg').count()) === rows, 'a row has no icon');
     const kbdVisible = await page.locator('.guide .grow kbd').first().isVisible();
     expect(vp === 'laptop' ? kbdVisible : !kbdVisible, 'shortcut visibility');
     await shot('guide');
-    await page.fill('.gsearch', 'تخشين');
+    await page.fill('.gsearch', 'كشيدة');
     expect((await page.locator('.guide .grow').count()) >= 1 && (await page.locator('.guide .grow').count()) < 5, 'search');
     const r = await page.request.get(new URL('دليل-كلمة.pdf', page.url()).href);
     expect(r.ok() && (await r.body()).slice(0, 4).toString() === '%PDF', 'PDF not served');
+  },
+});
+
+/* ---------------- التصحيحات الموحّدة §14: 360×800 checks before every publish ---------------- */
+async function touch(page, pts, hold = 60) {
+  const cdp = await page.context().newCDPSession(page);
+  const tp = pts.map(([x, y], id) => ({ x, y, id }));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp });
+  await page.waitForTimeout(hold);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+/** Icons only, icons ≤ 20px, touch area ≤ 36px, the tool area ≤ 20% of the screen. */
+async function uiRules(page, expect, where) {
+  const r = await page.evaluate(() => {
+    const vis = (e) => !!e.offsetParent && getComputedStyle(e).visibility !== 'hidden';
+    const bars = '.topbar, .toolrow, .catbar, .isotop, .isodock .cmdrow, .multibar, .layerstrip';
+    const words = [...document.querySelectorAll(`:is(${bars}) .btn .lbl, :is(${bars}) .btn span:not(.ic)`)].filter(vis).filter((e) => e.textContent.trim()).map((e) => e.textContent.trim());
+    const ics = [...document.querySelectorAll(`:is(${bars}) .btn svg`)].filter(vis).map((e) => Math.round(e.getBoundingClientRect().width));
+    const btns = [...document.querySelectorAll(`:is(${bars}) .btn`)].filter(vis).map((e) => { const b = e.getBoundingClientRect(); return Math.round(Math.max(b.width, b.height)); });
+    const area = document.body.classList.contains('isolate') ? document.querySelector('.isodock') : document.querySelector('.bottombar');
+    let h = area?.getBoundingClientRect().height || 0;
+    const side = document.querySelector('.side');
+    if (document.body.classList.contains('isolate') && document.body.dataset.drawer === 'props') h += side.getBoundingClientRect().height;
+    const hints = [...document.querySelectorAll('.hint')].filter(vis).length;
+    return { words, maxIc: Math.max(0, ...ics), maxBtn: Math.max(0, ...btns), h: Math.round(h), H: innerHeight, hints };
+  });
+  expect(!r.words.length, `${where}: words under icons: ${r.words.slice(0, 5).join('، ')}`);
+  expect(r.maxIc <= 20, `${where}: icon ${r.maxIc}px > 20`);
+  expect(r.maxBtn <= 36, `${where}: button ${r.maxBtn}px > 36`);
+  expect(r.h <= r.H * 0.2, `${where}: tool area ${r.h}px > 20% of ${r.H}`);
+  expect(!r.hints, `${where}: an explanation is showing`);
+  return r;
+}
+
+scenarios.push({
+  phase: 14, id: 'mobile', name: 'كلمة: صور الجوال 360×800 لكل تبويب وكل قائمة سياقية، والقواعد §14', viewports: ['phone'], keepStart: true,
+  async run({ page, expect, shot }) {
+    // the first screen is the home menu itself
+    await page.waitForSelector('.startscreen .strows');
+    const rows = await page.locator('.strow').allTextContents();
+    for (const n of ['جديد', 'فتح', 'حفظ', 'حفظ باسم', 'إعدادات']) expect(rows.some((t) => t.trim() === n), `home row ${n}`);
+    await shot('00-home');
+    await page.evaluate(() => window.midad.closeStart());
+    await fresh(page);
+    await addText(page, 'الله');
+    await page.waitForTimeout(300);
+    for (const [i, c] of ['text', 'media', 'look', 'page'].entries()) {
+      await page.click(`.catbar [data-cat=${c}]`);
+      await page.waitForTimeout(250);
+      await uiRules(page, expect, `tab ${c}`);
+      await shot(`0${i + 1}-tab-${c}`);
+    }
+    // §2: no icon is used by two tools (tabs, tool rows of every tab, top bar)
+    const seen = {};
+    for (const c of ['text', 'media', 'look', 'page']) {
+      await page.click(`.catbar [data-cat=${c}]`); await page.waitForTimeout(120);
+      const list = await page.evaluate(() => [...document.querySelectorAll('.toolrow .btn, .catbar .btn, .topbar .btn')].filter((b) => b.offsetParent).map((b) => [b.dataset.item || b.dataset.cat || b.title, b.querySelector('svg')?.innerHTML || '']));
+      for (const [id, svg] of list) { if (seen[svg] && seen[svg] !== id) expect(false, `same icon for «${seen[svg]}» and «${id}»`); seen[svg] = id; }
+    }
+    // the main context menu: a long press on the canvas
+    const cv = await page.locator('#canvas').boundingBox();
+    await touch(page, [[cv.x + cv.width / 2, cv.y + cv.height / 2]], 750);
+    await page.waitForSelector('.ctxmenu', { timeout: 3000 });
+    const menu = await page.locator('.ctxmenu .cmi').allTextContents();
+    for (const n of ['الكل', 'نسخ', 'لصق', 'حذف']) expect(menu.some((t) => t.trim() === n), `context menu: ${n}`);
+    expect(menu.every((t) => t.trim().split(/\s+/).length === 1), 'context menu words: one word each');
+    await shot('05-context');
+    await touch(page, [[20, 300]]); // a tap outside closes it
+    await page.waitForTimeout(200);
+    expect(!(await page.locator('.ctxmenu').count()), 'outside tap should close the menu');
+    // two-finger tap undoes, three-finger tap redoes
+    const n0 = (await doc(page)).objects.length;
+    await touch(page, [[cv.x + 60, cv.y + 120], [cv.x + 200, cv.y + 120]], 80);
+    await page.waitForTimeout(250);
+    expect((await doc(page)).objects.length === n0 - 1, '2-finger tap did not undo');
+    await touch(page, [[cv.x + 60, cv.y + 120], [cv.x + 130, cv.y + 120], [cv.x + 200, cv.y + 120]], 80);
+    await page.waitForTimeout(250);
+    expect((await doc(page)).objects.length === n0, '3-finger tap did not redo');
+    // isolation pages: a few tools, their command row and the long-press menu in words
+    for (const [cat, id] of [['text', 'tsize'], ['text', 'tcolor'], ['media', 'pen'], ['look', 'effects']]) {
+      await page.evaluate(() => { const a = window.midad.app; a.select(a.doc.objects[a.doc.objects.length - 1].id); a.render({ panels: true }); });
+      await page.click(`.catbar [data-cat=${cat}]`);
+      await page.waitForTimeout(200);
+      await page.click(`.toolrow [data-item=${id}]`);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => document.body.classList.contains('isolate')), `${id}: no isolation page`);
+      expect(!(await page.locator('.bottombar').isVisible()), `${id}: tabs still showing`);
+      await uiRules(page, expect, `isolation ${id}`);
+      await shot(`iso-${id}`);
+      const c2 = await page.locator('#canvas').boundingBox();
+      await touch(page, [[c2.x + 30, c2.y + 40]], 750);
+      await page.waitForSelector('.ctxmenu', { timeout: 3000 });
+      await shot(`iso-${id}-menu`);
+      await touch(page, [[c2.x + c2.width - 10, c2.y + 10]]);
+      await page.waitForTimeout(150);
+      await page.click('.isotop .isook');
+      await page.waitForTimeout(400);
+    }
+    // long press on a layer thumbnail: multi-select with merge / group / align
+    await page.click('.catbar [data-cat=text]');
+    await addText(page, 'محمد');
+    await page.waitForTimeout(400);
+    const th = await page.locator('.lscard .lsthumb').first().boundingBox();
+    await touch(page, [[th.x + th.width / 2, th.y + th.height / 2]], 700);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => document.body.classList.contains('multisel')), 'no multi-select');
+    const th2 = await page.locator('.lscard .lsthumb').nth(1).boundingBox();
+    await touch(page, [[th2.x + th2.width / 2, th2.y + th2.height / 2]]);
+    await page.waitForTimeout(300);
+    expect((await page.evaluate(() => window.midad.app.selection.length)) === 2, 'second layer not added');
+    await uiRules(page, expect, 'multi-select');
+    await shot('06-multiselect');
+    const before = (await doc(page)).objects.length;
+    await page.click('.multibar [title="دمج"]');
+    await page.waitForTimeout(1500);
+    expect((await doc(page)).objects.length === before - 1, 'merge did not make one layer');
   },
 });

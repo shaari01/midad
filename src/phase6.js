@@ -77,7 +77,7 @@ function installTrace(app) {
           },
         });
         app.render({ panels: true });
-        toast('معاينة: غيّر الإعدادات لتتحدّث، ثم اضغط «تطبيق» أو «إلغاء».');
+        toast('معاينة');
       } catch (e) { console.error(e); toast('تعذّر تحويل هذه الصورة', 'error'); }
     };
     const save = () => { app.saveSettings?.(); if (app.pending?.kind === 'trace') run(); };

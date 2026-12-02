@@ -9,6 +9,7 @@ import { clone } from '../core/model.js';
 import { newProjectDialog, openProjectFile, importGraphic } from './menus.js';
 import { openSettings } from './chrome.js';
 import { openLibrary } from './library.js';
+import { cmdsOf } from './catalog.js';
 
 /* ------------------------------ interface ------------------------------ */
 /** phone < 600 px; laptop ≥ 1200 px with a mouse; tablet in between (or a big touch screen). */
@@ -39,24 +40,31 @@ export function confirmSheet(msg, yes = 'نعم', no = 'لا') {
 
 /* ------------------------------ start screen ------------------------------ */
 let startTok = 0;
+/** «البيت» (التصحيحات الموحّدة §5): the first screen and the home icon are the
+ *  same list: new, open, save, save as, settings, exit, and the previous projects. */
 export async function openStart(app) {
   closeStart();
   const tok = startTok;
   const list = await Store.listProjects();
   if (tok !== startTok) return; // closed while loading
-  const go = async (fn) => { await fn(); closeStart(); goFullscreen(); };
-  const cards = h('div', { class: 'stcards' }, list.slice(0, 30).map((p) => h('button', {
-    type: 'button', class: 'stcard', onClick: () => go(async () => { if (p.id !== app.projectId) { await app.saveNow(); await app.openProject(await Store.loadProject(p.id)); } }),
-  }, p.thumb ? h('img', { src: p.thumb, alt: '' }) : h('span', { class: 'stph' }, 'ك'), h('b', {}, p.name), h('small', {}, new Date(p.updated).toLocaleDateString('ar')))));
-  const el = h('div', { class: 'startscreen', role: 'dialog', 'aria-label': 'الشاشة الأم' },
-    h('div', { class: 'sthead' }, h('span', { class: 'stlogo' }, 'ك'), h('div', {}, h('h1', {}, 'كلمة'), h('small', {}, 'برنامج الخط العربي'))),
-    h('div', { class: 'stactions' },
-      btn('new', 'مشروع جديد', () => { closeStart(); goFullscreen(); newProjectDialog(app); }, { class: 'primary' }),
-      btn('fileInput', 'تعديل مشروع', () => go(() => openProjectFile(app))),
-      btn('settings', 'إعدادات التطبيق', () => openSettings(app))),
-    h('h2', {}, 'مشاريعي السابقة'),
-    list.length ? cards : h('p', { class: 'hint' }, 'لا مشاريع محفوظة بعد. ابدأ مشروعًا جديدًا.'),
-    app.projectId ? btn('right', 'متابعة: ' + app.projectName, () => { closeStart(); goFullscreen(); }, { class: 'stcontinue' }) : null);
+  const go = async (fn) => { closeStart(); goFullscreen(); await fn(); };
+  const row = (ic, label, run) => h('button', { type: 'button', class: 'strow', title: label, onClick: run }, icon(ic, 20), h('span', {}, label));
+  const cards = h('div', { class: 'stcards' }, list.slice(0, 40).map((p) => h('button', {
+    type: 'button', class: 'stcard' + (p.id === app.projectId ? ' on' : ''), title: p.name,
+    onClick: () => go(async () => { if (p.id !== app.projectId) { await app.saveNow(); await app.openProject(await Store.loadProject(p.id)); } }),
+  }, p.thumb ? h('img', { src: p.thumb, alt: '' }) : h('span', { class: 'stph' }, 'ك'), h('b', {}, p.name))));
+  const { saveAsDialog } = await import('./menus.js');
+  const el = h('div', { class: 'startscreen', role: 'dialog', 'aria-label': 'كلمة' },
+    h('div', { class: 'sthead' },
+      app.projectId ? btn('close', 'رجوع', () => { closeStart(); goFullscreen(); }, { iconOnly: true, class: 'ghost stclose', title: 'رجوع' }) : null),
+    h('nav', { class: 'strows' },
+      row('new', 'جديد', () => go(() => newProjectDialog(app))),
+      row('open', 'فتح', () => go(async () => { const m = await import('./menus.js'); m.projectsDialog(app); })),
+      row('save', 'حفظ', () => go(async () => { await app.saveNow(); toast('حُفظ'); })),
+      row('saveAll', 'حفظ باسم', () => go(() => saveAsDialog(app))),
+      row('settings', 'إعدادات', () => openSettings(app)),
+      row('logOut', 'إنهاء', async () => { await app.saveNow(); toast('حُفظ'); setTimeout(() => window.close(), 300); })),
+    cards);
   document.body.append(el);
 }
 export function closeStart() { startTok++; document.querySelector('.startscreen')?.remove(); }
@@ -77,14 +85,12 @@ function thumbOf(app, o) {
 export function renderLayerStrip(app, host) {
   host.innerHTML = '';
   const objs = [...app.doc.objects].reverse(); // top layer first
-  host.append(h('button', { type: 'button', class: 'lsadd', title: 'إضافة طبقة', 'aria-label': 'إضافة طبقة', onClick: (e) => addMenu(app, e.currentTarget) }, icon('plus', 22)));
+  host.append(h('button', { type: 'button', class: 'lsadd', title: 'إضافة', 'aria-label': 'إضافة طبقة', onClick: (e) => addMenu(app, e.currentTarget) }, icon('plus', 20)));
   for (const o of objs) {
     const sel = app.selection.includes(o.id);
-    const card = h('div', { class: `lscard ${sel ? 'on' : ''} ${o.visible === false ? 'off' : ''}`, 'data-id': o.id },
+    const card = h('div', { class: `lscard ${sel ? 'on' : ''} ${o.visible === false ? 'off' : ''}`, 'data-id': o.id, title: o.name || '' },
       h('div', { class: 'lsthumb' }, h('img', { src: thumbOf(app, o), alt: '', draggable: false })),
-      h('small', {}, o.name || o.type),
-      o.locked ? h('span', { class: 'lslock' }, icon('lock', 12)) : null,
-      h('button', { type: 'button', class: 'lsmore', title: 'خيارات الطبقة', 'aria-label': 'خيارات الطبقة', onClick: (e) => { e.stopPropagation(); layerMenu(app, o, e.currentTarget); } }, icon('more', 16)));
+      o.locked ? h('span', { class: 'lslock' }, icon('lock', 12)) : null);
     dragToReorder(app, host, card, o);
     host.append(card);
   }
@@ -103,22 +109,20 @@ function popMenu(anchor, items) {
 
 function addMenu(app, anchor) {
   popMenu(anchor, [
-    ['text', 'طبقة نص', () => app.emit('newTextLayer')],
-    ['imageUp', 'صورة من الجهاز', () => importGraphic(app)],
-    ['library', 'من مكتبتي', () => openLibrary(app)],
+    ['tabText', 'نص', () => app.emit('newTextLayer')],
+    ['imagePlus', 'صورة', () => importGraphic(app)],
+    ['library', 'مكتبتي', () => openLibrary(app)],
   ]);
 }
 
 function layerMenu(app, o, anchor) {
   const sel = () => app.select(o.id);
   popMenu(anchor, [
-    ['plus', 'إضافة طبقة نص', () => app.emit('newTextLayer')],
-    ['minus', 'حذف', () => { sel(); app.deleteSelection(); }],
-    ['copy', 'تكرار', () => { sel(); app.duplicateSelection(); }],
+    ['trash', 'حذف', () => { sel(); app.deleteSelection(); }],
+    ['copyPlus', 'تكرار', () => { sel(); app.duplicateSelection(); }],
     [o.visible === false ? 'eye' : 'eyeOff', o.visible === false ? 'إظهار' : 'إخفاء', () => { o.visible = o.visible === false; app.commit('إظهار/إخفاء'); app.render({ panels: true }); }],
-    [o.locked ? 'unlock' : 'lock', o.locked ? 'فتح القفل' : 'قفل', () => { o.locked = !o.locked; if (o.locked) app.selection = app.selection.filter((i) => i !== o.id); app.commit('قفل'); app.render({ panels: true }); }],
-    ['front', 'تقديم للأمام', () => { sel(); app.arrange('top'); }],
-    ['back', 'إرجاع للخلف', () => { sel(); app.arrange('bottom'); }],
+    [o.locked ? 'unlock' : 'lock', o.locked ? 'فتح' : 'قفل', () => { o.locked = !o.locked; if (o.locked) app.selection = app.selection.filter((i) => i !== o.id); app.commit('قفل'); app.render({ panels: true }); }],
+    ['textCursor', 'تسمية', () => { const n = prompt('الاسم', o.name || ''); if (n != null) { o.name = n.trim() || o.name; app.commit('تسمية'); app.render({ panels: true }); } }],
   ]);
 }
 
@@ -135,8 +139,8 @@ function dragToReorder(app, host, card, o) {
   card.addEventListener('pointermove', (e) => {
     if (!st) return;
     const dx = e.clientX - st.x;
-    if (Math.abs(dx) > 8 || Math.abs(e.clientY - st.y) > 8) st.moved = true;
-    if (st.drag) { card.style.transform = `translateX(${dx}px)`; return; }
+    if (!st.drag && (Math.abs(dx) > 8 || Math.abs(e.clientY - st.y) > 8)) st.moved = true;
+    if (st.drag) { st.moved = st.moved || Math.abs(dx) > 8; card.style.transform = `translateX(${dx}px)`; return; }
     if (st.moved) { clearTimeout(timer); host.scrollLeft = st.sl - dx * (getComputedStyle(host).direction === 'rtl' ? 1 : 1); }
   });
   const end = (e) => {
@@ -145,6 +149,7 @@ function dragToReorder(app, host, card, o) {
     if (!st) return;
     const s = st; st = null;
     card.classList.remove('dragging'); card.style.transform = '';
+    if (s.drag && !s.moved) { card.classList.remove('dragging'); multiSelect(app, o); return; }
     if (s.drag) {
       const target = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.('.lscard')).find((c) => c && c.dataset.id !== o.id);
       if (target) {
@@ -155,10 +160,68 @@ function dragToReorder(app, host, card, o) {
       }
       return;
     }
-    if (!s.moved) { if (!o.locked) app.select(o.id); else toast('الطبقة مقفلة'); }
+    if (!s.moved) {
+      if (o.locked) return layerMenu(app, o, card);
+      if (Strip.multi) { const ids = new Set(app.selection); if (ids.has(o.id)) ids.delete(o.id); else ids.add(o.id); app.select([...ids]); }
+      // a tap on the chosen layer opens its menu (delete, duplicate, hide, lock, name)
+      else if (app.selection.length === 1 && app.selection[0] === o.id) layerMenu(app, o, card);
+      else app.select(o.id);
+    }
   };
   card.addEventListener('pointerup', end);
   card.addEventListener('pointercancel', () => { clearTimeout(timer); Strip.busy = false; st = null; card.classList.remove('dragging'); card.style.transform = ''; });
+}
+
+/* ------------------------------ multi-select (phone) ------------------------------ */
+// التصحيحات الموحّدة §9: a long press on a layer thumbnail starts «تحديد متعدد»;
+// tapping other thumbnails adds them; the row then offers merge, group and align.
+export function multiSelect(app, o) {
+  Strip.multi = true;
+  navigator.vibrate?.(15);
+  app.select([...new Set([...app.selection, o.id])]);
+  document.body.classList.add('multisel');
+  app.emit('multisel', true);
+}
+export function endMulti(app) {
+  if (!Strip.multi) return;
+  Strip.multi = false;
+  document.body.classList.remove('multisel');
+  app.emit('multisel', false);
+  app.render({ panels: true });
+}
+/** Merge: words become shapes, then the shapes unite into one (with an image they are grouped). */
+export async function mergeSelection(app) {
+  if (app.selection.length < 2) return toast('حدّد عنصرين');
+  const { convertSelection } = await import('./panels.js');
+  const hasImg = app.selected.some((o) => o.type === 'image');
+  if (hasImg) { app.emit('group'); return; }
+  convertSelection(app);
+  const { shapeOp } = await import('../phase3.js');
+  shapeOp(app, 'unite', 'دمج');
+}
+export function multiBar(app) {
+  const align = async (how) => { const m = await import('../phase7.js'); m.alignSel(app, how, false); };
+  return h('div', { class: 'multibar' },
+    btn('check', 'تم', () => endMulti(app), { iconOnly: true, title: 'تم', class: 'cmd' }),
+    btn('merge', 'دمج', () => mergeSelection(app), { iconOnly: true, title: 'دمج', class: 'cmd' }),
+    btn('group', 'تجميع', () => app.emit('group'), { iconOnly: true, title: 'تجميع', class: 'cmd' }),
+    btn('alignR', 'يمين', () => align('right'), { iconOnly: true, title: 'يمين', class: 'cmd' }),
+    btn('alignCV', 'وسط', () => align('centerH'), { iconOnly: true, title: 'وسط', class: 'cmd' }),
+    btn('alignL', 'يسار', () => align('left'), { iconOnly: true, title: 'يسار', class: 'cmd' }),
+    btn('alignT', 'فوق', () => align('top'), { iconOnly: true, title: 'فوق', class: 'cmd' }),
+    btn('alCenterH', 'منتصف', () => align('middle'), { iconOnly: true, title: 'منتصف', class: 'cmd' }),
+    btn('alignB', 'تحت', () => align('bottom'), { iconOnly: true, title: 'تحت', class: 'cmd' }),
+    btn('trash', 'حذف', () => { app.deleteSelection(); endMulti(app); }, { iconOnly: true, title: 'حذف', class: 'cmd' }));
+}
+
+/* ------------------------------ preview ▶ ------------------------------ */
+/** The design alone, full screen, as it will be saved; a tap closes it. */
+export function openPreview(app) {
+  document.querySelector('.previewscreen')?.remove();
+  const svg = toSVG(app.doc, { crop: 'artboard', background: true });
+  const el = h('div', { class: 'previewscreen', role: 'dialog', 'aria-label': 'معاينة', onClick: () => el.remove() },
+    h('img', { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), alt: '' }));
+  document.body.append(el);
 }
 
 /* ------------------------------ zoom lens ------------------------------ */
@@ -189,19 +252,19 @@ export const Iso = { active: null };
 
 export function enterIsolation(app, it) {
   if (Iso.active) return true;
-  if (it.needSel && !app.selection.length) { toast('اختر طبقة من شريط الطبقات أولًا'); return true; }
+  if (it.needSel && !app.selection.length) { toast('اختر طبقة'); return true; }
   if (app.pending) app.applyPreview();
   app.commit();
   Iso.active = {
-    label: it.label, sections: it.iso === null ? null : (it.iso || []), snap: app.lastSnap, sel: app.selection.slice(),
+    label: it.label, item: it, sections: it.iso === null ? null : [], snap: app.lastSnap, sel: app.selection.slice(),
     undoLen: app.undoStack.length, prevTool: app.tool,
   };
   app.iso = Iso.active;
   document.body.classList.add('isolate');
   if (Iso.skipPop) Iso.pushAfter = true; else history.pushState({ iso: 1 }, '');
-  window.midad.toggleDrawer?.('props', true);
-  app.emit('isolate', true);
+  window.midad.toggleDrawer?.(it.iso === null ? 'props' : null);
   if (it.tool) app.setTool(it.tool); else it.run?.();
+  app.emit('isolate', true);
   setTimeout(() => window.midad.canvas?.fit?.(), 60);
   app.render({ panels: true });
   return true;
@@ -253,18 +316,45 @@ window.addEventListener('popstate', async () => {
 export function isoTopBar(app, canvas, stage) {
   let lens;
   const bar = h('header', { class: 'isotop' },
-    btn('close', 'تجاهل', () => cancelIsolation(app), { iconOnly: true, class: 'isono', title: 'تجاهل التغييرات والعودة' }),
-    btn('undo', 'تراجع', () => app.undo(), { iconOnly: true }),
-    btn('redo', 'تقدّم', () => app.redo(), { iconOnly: true }),
-    lens = btn('lens', 'عدسة', () => lensPopover(lens, canvas, stage), { iconOnly: true, title: 'تكبير وتصغير وملاءمة الشاشة' }),
-    btn('pan', 'تحريك الشاشة', () => { const a = Iso.active; if (!a) return; if (app.tool === 'pan') app.setTool(a.isoTool || 'select'); else { a.isoTool = app.tool; app.setTool('pan'); } }, { iconOnly: true, tool: 'pan', title: 'تحريك الشاشة دون تعديل' }),
-    btn('select', 'تحديد', () => { const a = Iso.active; app.setTool(a?.isoTool && a.isoTool !== 'pan' ? a.isoTool : 'select'); }, { iconOnly: true, title: 'العودة إلى الأداة أو التحديد' }),
-    h('span', { class: 'isolbl' }),
+    btn('close', 'تجاهل', () => cancelIsolation(app), { iconOnly: true, class: 'isono', title: 'تجاهل' }),
+    h('span', { class: 'spacer' }),
+    btn('pan', 'تحريك', () => { const a = Iso.active; if (!a) return; if (app.tool === 'pan') app.setTool(a.isoTool || 'select'); else { a.isoTool = app.tool; app.setTool('pan'); } }, { iconOnly: true, tool: 'pan', title: 'تحريك' }),
+    lens = btn('lens', 'عدسة', () => lensPopover(lens, canvas, stage), { iconOnly: true, title: 'عدسة' }),
+    btn('undo', 'تراجع', () => app.undo(), { iconOnly: true, title: 'تراجع' }),
+    btn('redo', 'تقدّم', () => app.redo(), { iconOnly: true, title: 'تقدّم' }),
+    h('span', { class: 'spacer' }),
     btn('check', 'اعتماد', () => applyIsolation(app), { iconOnly: true, class: 'isook', title: 'اعتماد التغيير والعودة' }));
-  app.on('isolate', (on) => { if (on) { bar.querySelector('.isolbl').textContent = tr(Iso.active.label); Iso.active.isoTool = app.tool; } });
+  app.on('isolate', (on) => { if (on) Iso.active.isoTool = app.tool; });
   app.on('tool', (t) => { bar.querySelector('[data-tool="pan"]')?.classList.toggle('active', t === 'pan'); if (Iso.active && t !== 'pan' && t !== 'select') Iso.active.isoTool = t; });
   return bar;
 }
+
+/** Bottom of the isolation page: this tool's commands (and the one control a
+ *  command needs). The first icon is the opacity of the other visible layers. */
+export function isoDock(app) {
+  const dock = h('div', { class: 'isodock' });
+  let cur = null;
+  const onSec = (titles) => {
+    const a = Iso.active; if (!a) return;
+    a.sections = titles || [];
+    window.midad.toggleDrawer?.(titles ? 'props' : null);
+    app.render({ panels: true });
+  };
+  app.on('isolate', async (on) => {
+    dock.innerHTML = ''; cur = null;
+    if (!on || !Iso.active?.item || Iso.active.sections === null) return;
+    const { cmdPanel } = await import('./cmdpanel.js');
+    const it = Iso.active.item;
+    const ghost = { icon: 'layers', label: 'البقية', slider: { min: 0, max: 100, get: (a) => Math.round((a.settings.isoGhost ?? 0.3) * 100), set: (a, v) => { a.settings.isoGhost = v / 100; a.saveSettings?.(); window.midad.canvas.draw(); } } };
+    cur = cmdPanel(app, { ...it, cmds: [ghost, ...cmdsOf(it)] }, { onSec, from: 1 });
+    cur.el.querySelector('.cmdrow .btn')?.classList.add('ghostcmd');
+    dock.append(cur.el);
+  });
+  return dock;
+}
+/** The commands of the open isolation page (for its long-press menu). */
+export function isoCmds() { return Iso.active?.item ? cmdsOf(Iso.active.item) : []; }
+export function isoPick(i) { document.querySelectorAll('.isodock .cmdrow .btn')[i + 1]?.click(); }
 
 /** Ghost slider and section filter for the settings sheet in isolation. */
 export function isoSheetHeader(app) {

@@ -14,7 +14,7 @@ function open() {
 }
 const p = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
-export const APPS = { suwar: 'برنامج الصور', haraka: 'برنامج الصور المتحركة', mashhad: 'برنامج الفيديو', sada: 'برنامج الصوت', midad: 'برنامج الخط' };
+export const APPS = { suwar: 'لوحة', haraka: 'لقطة', mashhad: 'مشهد', sada: 'نغمة', midad: 'كلمة' };
 
 export async function listInbox() {
   try {

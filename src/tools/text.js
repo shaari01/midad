@@ -69,7 +69,7 @@ export const KashidaTool = {
     }
     const hit = cv.hitObject(ev.e, ev.x, ev.y);
     if (hit && hit.type === 'text') { app.select(hit.id); app.setTool('kashida'); return; }
-    if (!o) toast('اختر نصًّا أولًا، ثم اسحب المقابض الصغيرة بين الحروف المتصلة');
+    if (!o) toast('اختر نصًّا');
   },
   move(ev, cv) {
     const d = this.drag;

@@ -106,9 +106,12 @@ export const NodesTool = {
       const key = `${ci}:${si}`;
       if (kind === 'n') {
         let sel = this.sel(app);
-        if (ev.shift || ev.ctrl) sel = sel.includes(key) ? sel.filter((k) => k !== key) : [...sel, key];
+        const pick = app.toolState.pick; // touch: «وصل» / «جمع» = tap the first node, then the second
+        if (pick) sel = pick.keys.includes(key) ? pick.keys : (pick.keys = [...pick.keys, key]);
+        else if (ev.shift || ev.ctrl) sel = sel.includes(key) ? sel.filter((k) => k !== key) : [...sel, key];
         else if (!sel.includes(key)) sel = [key];
         app.toolState.nodes = sel;
+        if (pick && pick.keys.length >= 2) { app.toolState.pick = null; cv.drawOverlay(); pick.run(app); return; }
         const segs = sel.map((k) => this.seg(k)).filter(Boolean);
         const partners = this.mirrorPartners(app, o, sel).map((k) => this.seg(k));
         this.op = { kind: 'node', start: { x: ev.x, y: ev.y }, segs, p0: segs.map((s) => s.point.clone()), partners, pp0: partners.map((s) => s.point.clone()) };

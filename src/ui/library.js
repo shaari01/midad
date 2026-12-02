@@ -9,7 +9,6 @@ import { worldBounds, unionBounds } from '../core/geometry.js';
 import { toSVG } from '../core/export.js';
 import { fileToDataURL, loadImg } from './panels.js';
 import { importSVGText } from './menus.js';
-import { openFontPicker } from './fontpicker.js';
 
 export const Library = { styles: [], stickers: [], images: [], loaded: false };
 
@@ -119,7 +118,7 @@ export async function openLibrary(app, tab = 'stickers') {
   if (!Library.loaded) await loadLibrary();
   const body = h('div', { class: 'library' });
   const tabs = h('div', { class: 'chips libtabs' });
-  const TABS = [['stickers', 'الملصقات والأشكال'], ['images', 'الصور'], ['styles', 'الأنماط والتأثيرات'], ['fonts', 'الخطوط']];
+  const TABS = [['stickers', 'ملصقات'], ['images', 'صور']];
   const card = (thumb, title, onUse, onDel) => h('div', { class: 'libcard' },
     h('button', { type: 'button', class: 'libthumb', title, onClick: onUse }, thumb),
     h('button', { type: 'button', class: 'libdel', title: 'حذف من مكتبتي', 'aria-label': 'حذف من مكتبتي', onClick: async (e) => { e.stopPropagation(); await onDel(); draw(); } }, '×'));
@@ -130,33 +129,17 @@ export async function openLibrary(app, tab = 'stickers') {
     body.innerHTML = '';
     if (tab === 'stickers') {
       body.append(h('div', { class: 'brow' },
-        btn('plus', 'إضافة من ملف (SVG، PNG، GIF)', async () => { await addStickerFiles(app, await pickFile('.svg,image/svg+xml,image/png,image/webp,image/gif,image/jpeg', { multiple: true })); draw(); }, { class: 'small primary' }),
-        btn('save', 'حفظ المحدد كملصق', async () => { await saveSelectionAsSticker(app); draw(); }, { class: 'small', disabled: !app.selection.length })));
+        btn('plus', 'إضافة', async () => { await addStickerFiles(app, await pickFile('.svg,image/svg+xml,image/png,image/webp,image/gif,image/jpeg', { multiple: true })); draw(); }, { class: 'small primary' }),
+        btn('save', 'حفظ المحدد', async () => { await saveSelectionAsSticker(app); draw(); }, { class: 'small', disabled: !app.selection.length })));
       const grid = h('div', { class: 'libgrid' }, Library.stickers.map((s) => card(img(s.thumb), s.name, () => { closeSheet(); insertSticker(app, s); },
         async () => { Library.stickers = Library.stickers.filter((x) => x.id !== s.id); await save('stickers'); })));
-      body.append(Library.stickers.length ? grid : h('p', { class: 'hint' }, 'لا توجد ملصقات بعد. أضف ملفات SVG أو PNG أو GIF، أو حدّد شكلًا أو كلمة واحفظها هنا لتستعملها في أي مشروع.'));
+      body.append(grid);
     } else if (tab === 'images') {
       body.append(h('div', { class: 'brow' },
-        btn('plus', 'إضافة صور (PNG، JPG، WebP، GIF)', async () => { await addImageFiles(await pickFile('image/png,image/jpeg,image/webp,image/gif', { multiple: true })); draw(); }, { class: 'small primary' })));
+        btn('plus', 'إضافة', async () => { await addImageFiles(await pickFile('image/png,image/jpeg,image/webp,image/gif', { multiple: true })); draw(); }, { class: 'small primary' })));
       const grid = h('div', { class: 'libgrid' }, Library.images.map((s) => card(img(s.src), s.name, () => { closeSheet(); insertImage(app, s, s.name, 'إدراج صورة'); },
         async () => { Library.images = Library.images.filter((x) => x.id !== s.id); await save('images'); })));
-      body.append(Library.images.length ? grid : h('p', { class: 'hint' }, 'لا توجد صور بعد. الصور هنا تبقى على جهازك وتظهر في كل مشاريعك.'));
-    } else if (tab === 'styles') {
-      const one = app.one;
-      body.append(h('div', { class: 'brow' },
-        btn('save', 'حفظ نمط المحدد', async () => { await saveStyle(app, one.style); draw(); }, { class: 'small primary', disabled: !one?.style })));
-      const grid = h('div', { class: 'libgrid' }, Library.styles.map((s) => card(h('span', { class: 'pv', style: previewCSSOf(s.style) }, 'خط'), s.name,
-        () => {
-          if (!app.selection.length) return toast('حدّد عنصرًا لتطبيق النمط عليه');
-          closeSheet();
-          app.selected.forEach((o) => { if (o.style) Object.assign(o.style, clone(s.style)); });
-          app.preview('نمط من مكتبتي'); app.render({ panels: true });
-        },
-        async () => { Library.styles = Library.styles.filter((x) => x.id !== s.id); await save('styles'); })));
-      body.append(Library.styles.length ? grid : h('p', { class: 'hint' }, 'احفظ تنسيق أي عنصر (الألوان والحدود والظل والتوهج والبروز…) لتطبّقه بلمسة لاحقًا. يظهر أيضًا في «أنماط جاهزة».'));
-    } else {
-      body.append(h('p', { class: 'hint' }, 'أضف خطوطك من ملفات TTF أو OTF أو احذفها من نافذة الخطوط.'),
-        h('div', { class: 'brow' }, btn('font', 'إدارة الخطوط', () => { closeSheet(); openFontPicker(app, app.one?.type === 'text' || app.one?.type === 'letters' ? app.one : null); }, { class: 'small primary' })));
+      body.append(grid);
     }
   };
   draw();

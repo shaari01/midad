@@ -4,7 +4,7 @@ import { Canvas, isTyping } from './ui/canvas.js';
 import { tr } from './ui/i18n.js';
 import { h, btn, icon, toast, closeSheet, openSheet } from './ui/dom.js';
 import { renderProps, renderLayers } from './ui/panels.js';
-import { openFileMenu, exportDialog, importGraphic, importSVGText, newProjectDialog, projectsDialog } from './ui/menus.js';
+import { importGraphic, importSVGText, newProjectDialog, projectsDialog, saveAsDialog } from './ui/menus.js';
 import { CATS, catItems, renderCat, setRerender, setIsoHook, openHome, closeHome, applyLook, openContextMenu, closeContext, installTooltips, Clip, flip, shortcutsSheet } from './ui/chrome.js';
 import { convertSelection } from './ui/panels.js';
 import { TOOLS, TOOLBAR } from './tools/index.js';
@@ -17,7 +17,7 @@ import { loadPhases } from './phases.js';
 import { loadLibrary } from './ui/library.js';
 import { tabletButtons, sideSliders } from './ui/tablet.js';
 import { menuBar, optionsBar, projectTabs, statusBar, dockPanels, layerContextMenu, toolForKey } from './ui/laptop.js';
-import { detectMode, goFullscreen, openStart, closeStart, renderLayerStrip, enterIsolation, isoTopBar, isoSheetHeader, filterIsoSections, lensPopover, Iso, Strip } from './ui/shell.js';
+import { detectMode, goFullscreen, openStart, closeStart, renderLayerStrip, enterIsolation, isoTopBar, isoDock, filterIsoSections, lensPopover, Iso, Strip, multiBar, openPreview } from './ui/shell.js';
 
 const app = new App();
 window.midad = { app, closeStart, closeSheet, openFontPicker: (t) => import('./ui/fontpicker.js').then((m) => m.openFontPicker(app, t)),
@@ -73,30 +73,32 @@ function buildUI() {
   const root = document.getElementById('app');
   root.innerHTML = '';
   applyLook(app);
-  const undoB = btn('undo', 'تراجع', () => app.undo(), { iconOnly: true, title: 'تراجع (Ctrl+Z)' });
-  const redoB = btn('redo', 'إعادة', () => app.redo(), { iconOnly: true, title: 'إعادة (Ctrl+Y)' });
+  const undoB = btn('undo', 'تراجع', () => app.undo(), { iconOnly: true, title: 'تراجع' });
+  const redoB = btn('redo', 'إعادة', () => app.redo(), { iconOnly: true, title: 'إعادة' });
   const zoomLbl = h('span', { class: 'zoomlbl' }, '100%');
   const nameLbl = h('span', { class: 'pname' }, app.projectName);
-  const installB = btn('install', 'تثبيت', () => doInstall(), { class: 'install hidden', iconOnly: true });
-  const propsB = btn('props', 'الخصائص', () => toggleDrawer('props'), { class: 'mobile-only', iconOnly: true });
-  const layersB = btn('layers', 'الطبقات', () => toggleDrawer('layers'), { class: 'mobile-only layersbtn', iconOnly: true });
+  const installB = btn('install', 'تثبيت', () => doInstall(), { class: 'install hidden', iconOnly: true, title: 'تثبيت' });
   let lensB;
-  lensB = btn('lens', 'عدسة', () => lensPopover(lensB, canvas, stage), { class: 'touch-only', iconOnly: true, title: 'التكبير والتصغير وملاءمة الشاشة' });
-  const catbar = h('nav', { class: 'catbar', 'aria-label': 'قوائم الأدوات' });
+  lensB = btn('lens', 'عدسة', () => lensPopover(lensB, canvas, stage), { class: 'touch-only', iconOnly: true, title: 'عدسة' });
+  const selB = btn('select', 'تحديد', () => app.setTool('select'), { iconOnly: true, tool: 'select', title: 'تحديد' });
+  const panB = btn('pan', 'تحريك', () => app.setTool(app.tool === 'pan' ? 'select' : 'pan'), { iconOnly: true, tool: 'pan', title: 'تحريك' });
+  const previewB = btn('preview', 'معاينة', () => openPreview(app), { iconOnly: true, title: 'معاينة' });
+  const catbar = h('nav', { class: 'catbar', 'aria-label': 'التبويبات' });
 
+  // التصحيحات الموحّدة §5: the home icon alone on the left; select, hand,
+  // lens, undo, redo and preview on the right.
   const top = h('header', { class: 'topbar' },
-    btn('home', 'الرئيسية', () => (document.body.classList.contains('mobile') ? openStart(app) : openHome(app)), { iconOnly: true, class: 'homebtn', title: 'الرئيسية: جديد، فتح، حفظ، استيراد، تصدير، الإعدادات' }),
-    h('div', { class: 'brand' }, h('b', {}, 'كلمة'), nameLbl),
+    btn('home', 'البيت', () => openStart(app), { iconOnly: true, class: 'homebtn', title: 'البيت' }),
+    h('div', { class: 'brand laptop-strict' }, h('b', {}, 'كلمة'), nameLbl),
     h('div', { class: 'catslot laptop-only' }),
     h('div', { class: 'spacer' }),
-    undoB, redoB, lensB,
-    h('div', { class: 'zoombox laptop-only' },
-      btn('zoomOut', 'تصغير', () => zoomBy(1 / 1.25), { iconOnly: true, class: 'ghost' }), zoomLbl,
-      btn('zoomIn', 'تكبير', () => zoomBy(1.25), { iconOnly: true, class: 'ghost' })),
-    btn('fit', 'ملاءمة الشاشة', () => canvas.fit(), { iconOnly: true, class: 'fitbtn' }),
     ...tabletButtons(app, { enterIsolation }),
-    installB, propsB, layersB,
-    btn('export', 'تصدير', () => exportDialog(app), { class: 'primary', iconOnly: true }));
+    installB,
+    h('div', { class: 'zoombox laptop-strict' },
+      btn('zoomOut', 'تصغير', () => zoomBy(1 / 1.25), { iconOnly: true, class: 'ghost', title: 'تصغير' }), zoomLbl,
+      btn('zoomIn', 'تكبير', () => zoomBy(1.25), { iconOnly: true, class: 'ghost', title: 'تكبير' })),
+    btn('fit', 'ملاءمة', () => canvas.fit(), { iconOnly: true, class: 'fitbtn laptop-strict', title: 'ملاءمة' }),
+    selB, panB, lensB, undoB, redoB, previewB);
 
   const toolbar = h('nav', { class: 'toolbar', 'aria-label': 'الأدوات' });
   const stage = h('section', { class: 'stage' });
@@ -104,14 +106,15 @@ function buildUI() {
   const layers = h('div', { class: 'layersbox', id: 'layers' });
   const side = h('aside', { class: 'side' },
     h('div', { class: 'tabs mobile-only' },
-      h('button', { type: 'button', 'data-tab': 'props', onClick: () => toggleDrawer('props', true) }, 'الخصائص'),
-      h('button', { type: 'button', 'data-tab': 'layers', onClick: () => toggleDrawer('layers', true) }, 'الطبقات'),
-      btn('close', 'إغلاق', () => { if (document.body.classList.contains('tablet')) { document.body.classList.add('sidefold'); app.settings.sideFold = true; app.saveSettings?.(); setTimeout(() => canvas.draw(), 220); } else toggleDrawer(null); }, { iconOnly: true, class: 'ghost small' })),
+      h('button', { type: 'button', class: 'tablet-tab', 'data-tab': 'props', title: 'الخصائص', 'aria-label': 'الخصائص', onClick: () => toggleDrawer('props', true) }, icon('props', 20)),
+      h('button', { type: 'button', class: 'tablet-tab', 'data-tab': 'layers', title: 'الطبقات', 'aria-label': 'الطبقات', onClick: () => toggleDrawer('layers', true) }, icon('layers', 20)),
+      btn('close', 'إغلاق', () => { if (document.body.classList.contains('tablet')) { document.body.classList.add('sidefold'); app.settings.sideFold = true; app.saveSettings?.(); setTimeout(() => canvas.draw(), 220); } else toggleDrawer(null); }, { iconOnly: true, class: 'ghost small', title: 'إغلاق' })),
     h('div', { class: 'pane pane-props' }, props),
-    h('div', { class: 'pane pane-layers' }, h('h3', { class: 'laptop-only' }, 'الطبقات'), layers));
+    h('div', { class: 'pane pane-layers' }, h('h3', { class: 'laptop-strict' }, 'الطبقات'), layers));
   const toolrow = h('nav', { class: 'toolrow', 'aria-label': 'الأدوات' });
   const strip = h('div', { class: 'layerstrip', 'aria-label': 'الطبقات' });
-  const bottombar = h('div', { class: 'bottombar' }, toolrow, strip);
+  const mbar = multiBar(app);
+  const bottombar = h('div', { class: 'bottombar' }, toolrow, mbar, strip);
   const stagecol = h('div', { class: 'stagecol' }, stage);
   root.append(top, h('main', {}, toolbar, stagecol, side), bottombar);
 
@@ -120,9 +123,9 @@ function buildUI() {
   sideSliders(app, stage);
   // laptop (Photoshop): menu bar, options bar, project tabs, docked panels, status bar
   const zoomTo = (z) => { const r = stage.getBoundingClientRect(); canvas.zoomAt(z / canvas.z, r.width / 2, r.height / 2); };
-  const mbar = menuBar(app, { canvas, zoomBy: (k) => zoomBy(k), zoomTo });
-  mbar.classList.add('laptop-strict');
-  top.before(mbar);
+  const menu = menuBar(app, { canvas, zoomBy: (k) => zoomBy(k), zoomTo });
+  menu.classList.add('laptop-strict');
+  top.before(menu);
   const obar = optionsBar(app, canvas); obar.classList.add('laptop-strict');
   top.after(obar);
   const ptabs = projectTabs(app); ptabs.classList.add('laptop-strict');
@@ -134,18 +137,22 @@ function buildUI() {
   app.on('newProjectDialog', () => newProjectDialog(app));
   // isolation page: its own top bar (✕ undo redo lens hand select ✓)
   root.prepend(isoTopBar(app, canvas, stage));
+  root.append(isoDock(app));
   setIsoHook((a, it) => (document.body.classList.contains('mobile') ? enterIsolation(a, it) : false));
   let stripT = 0;
   const refreshStrip = () => { if (!document.body.classList.contains('mobile')) return; clearTimeout(stripT); stripT = setTimeout(() => { if (Strip.busy) refreshStrip(); else renderLayerStrip(app, strip); }, 30); };
   stage.addEventListener('contextmenu', (e) => { e.preventDefault(); openContextMenu(app, canvas, e); });
+  app.on('longpress', (e) => openContextMenu(app, canvas, e));
+  app.on('tool', (t) => { selB.classList.toggle('active', t === 'select'); panB.classList.toggle('active', t === 'pan'); });
 
   // which category holds the current tool
   const catOfTool = (t) => CATS.find((c) => catItems(app, c.id).some((i) => i.tool === t))?.id;
   const renderToolbars = () => {
-    const cur = app.settings.cat || 'text';
+    const cur = CATS.some((c) => c.id === app.settings.cat) ? app.settings.cat : 'text';
     catbar.innerHTML = '';
     for (const c of CATS) {
-      const b = btn(c.icon, c.label, () => { app.settings.cat = c.id; app.saveSettings?.(); renderToolbars(); }, { active: cur === c.id, title: c.label, class: 'cat' });
+      const b = btn(c.icon, c.label, () => { app.settings.cat = c.id; app.saveSettings?.(); renderToolbars(); }, { active: cur === c.id, title: c.label, class: 'cat', iconOnly: true });
+      b.dataset.cat = c.id;
       catbar.append(b);
     }
     const slot = document.body.classList.contains('mobile') ? bottombar : top.querySelector('.catslot');
@@ -158,7 +165,7 @@ function buildUI() {
 
   const refreshPanels = () => {
     renderProps(app, props);
-    if (Iso.active) { filterIsoSections(app, props); props.prepend(isoSheetHeader(app)); }
+    if (Iso.active) filterIsoSections(app, props);
     refreshStrip();
     renderLayers(app, layers);
     undoB.disabled = !app.undoStack.length;
@@ -167,7 +174,7 @@ function buildUI() {
   };
   app.on('panels', () => { if (!isTypingInPanel()) refreshPanels(); else app.pendingPanels = true; });
   app.on('history', () => { undoB.disabled = !app.undoStack.length; redoB.disabled = !app.redoStack.length; });
-  app.on('tool', (t) => { const c = catOfTool(t); if (c && c !== (app.settings.cat || 'text') && t !== 'select') app.settings.cat = c; renderToolbars(); canvas.draw(); });
+  app.on('tool', (t) => { const c = catOfTool(t); if (c && c !== app.settings.cat && t !== 'select' && t !== 'pan') app.settings.cat = c; renderToolbars(); canvas.draw(); });
   app.on('selection', () => { renderToolbars(); refreshStrip(); });
   app.on('history', () => { renderToolbars(); refreshStrip(); });
   app.on('rebuildUI', async () => { await app.saveNow(); await Store.setMisc('settings', app.settings); location.reload(); });
@@ -176,6 +183,7 @@ function buildUI() {
   app.on('project-name', () => { nameLbl.textContent = app.projectName; });
   app.on('zoom', (z) => { zoomLbl.textContent = `${Math.round(z * 100)}%`; });
   app.on('editText', (opt) => {
+    if (Iso.active && Iso.active.sections !== null) Iso.active.sections = ['النص'];
     if (document.body.classList.contains('mobile')) toggleDrawer('props', true);
     refreshPanels();
     const ta = props.querySelector('textarea.textedit');
@@ -253,12 +261,12 @@ function buildUI() {
     if (mod && k === 'c') { e.preventDefault(); Clip.copy(app); return; }
     if (mod && k === 'x') { e.preventDefault(); Clip.cut(app); return; }
     if (mod && k === 'v') { e.preventDefault(); Clip.paste(app); return; }
-    if (mod && k === 's' && e.shiftKey) { e.preventDefault(); openHome(app); document.querySelectorAll('.hrow')[4]?.click(); return; }
+    if (mod && k === 's' && e.shiftKey) { e.preventDefault(); saveAsDialog(app); return; }
     if (mod && k === 's') { e.preventDefault(); app.saveNow().then(() => toast('حُفظ')); return; }
     if (mod && k === 'o' && e.shiftKey) { e.preventDefault(); convertSelection(app); return; }
     if (mod && k === 'o') { e.preventDefault(); projectsDialog(app); return; }
     if (mod && k === 'n') { e.preventDefault(); newProjectDialog(app); return; }
-    if (mod && k === 'e') { e.preventDefault(); exportDialog(app); return; }
+    if (mod && k === 'e') { e.preventDefault(); saveAsDialog(app); return; }
     if (mod && k === 'r') { e.preventDefault(); app.settings.rulers = !app.settings.rulers; app.saveSettings(); canvas.draw(); renderToolbars(); return; }
     if (mod && (k === "'" || e.code === 'Quote')) { e.preventDefault(); app.settings.grid = !app.settings.grid; app.saveSettings(); canvas.draw(); renderToolbars(); return; }
     if (mod && e.code === 'BracketRight') { e.preventDefault(); app.arrange(e.shiftKey ? 'up' : 'top'); return; }
@@ -364,7 +372,7 @@ async function registerSW() {
     const { registerSW: reg } = await import('virtual:pwa-register');
     reg({
       immediate: true,
-      onOfflineReady() { toast('البرنامج جاهز للعمل بلا إنترنت'); },
+      onOfflineReady() { },
       onNeedRefresh() { toast('يتوفر تحديث، سيُطبَّق عند إعادة الفتح'); },
     });
   } catch (e) { console.warn('SW', e); }

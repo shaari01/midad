@@ -5,6 +5,7 @@ import { toSVG, toSimpleSVG, svgToPNG, svgToJPG, svgToGIF, svgToPDF, projectFile
 import { pathObject, imageObject, uid, translate, scaleM, mul, defaultStyle } from '../core/model.js';
 import { P, itemD, preloadFonts } from '../core/geometry.js';
 import { listFonts } from '../core/fonts.js';
+import { sendToApp, APPS } from '../core/inbox.js';
 import { fileToDataURL, loadImg } from './panels.js';
 
 const fname = (app, ext) => `${(app.projectName || 'midad').replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
@@ -18,7 +19,7 @@ export function openFileMenu(app) {
       btn('import', 'فتح ملف مشروع', () => openProjectFile(app)),
       btn('image', 'استيراد SVG أو PNG', () => importGraphic(app)),
       btn('export', 'تصدير', () => exportDialog(app)),
-      btn('send', 'إرسال لبرنامج الحركة', () => sendAnimation(app)),
+      btn('send', 'إرسال إلى لقطة', () => sendAnimation(app)),
       btn('fit', 'ملاءمة اللوحة للشاشة', () => { closeSheet(); window.midad.canvas.fit(); }),
       btn(document.body.classList.contains('mobile') ? 'laptop' : 'phone', document.body.classList.contains('mobile') ? 'التبديل إلى وضع اللابتوب' : 'التبديل إلى وضع الجوال', () => { closeSheet(); app.emit('toggleMode'); }),
       btn('help', 'عن البرنامج', () => aboutDialog(app))),
@@ -46,7 +47,7 @@ export async function projectsDialog(app) {
     h('div', { class: 'brow' },
       btn('copy', 'نسخة', async () => { const rec = await Store.loadProject(p.id); rec.id = uid('prj'); rec.name += ' (نسخة)'; rec.updated = Date.now(); await Store.saveProject(rec); projectsDialog(app); }, { iconOnly: true, class: 'ghost small' }),
       p.id !== app.projectId ? btn('trash', 'حذف', async () => { if (!confirmInline(grid, `حذف «${p.name}»؟`)) return; await Store.deleteProject(p.id); projectsDialog(app); }, { iconOnly: true, class: 'ghost small danger' }) : null))));
-  openSheet('مشاريعي', list.length ? grid : h('p', { class: 'hint' }, 'لا مشاريع محفوظة بعد.'), { wide: true });
+  openSheet('مشاريعي', h('div', {}, h('div', { class: 'brow' }, btn('fileInput', 'ملف', () => { closeSheet(); openProjectFile(app); }, { class: 'small' })), grid), { wide: true });
 }
 
 // Avoid window.confirm (blocks automation and looks foreign); use a 2-tap pattern.
@@ -135,6 +136,67 @@ export function importSVGText(app, text, name = 'SVG') {
   app.select(out.map((o) => o.id));
 }
 
+/** «حفظ باسم» (التصحيحات الموحّدة §5): the name and the format in one place.
+ *  It replaces the separate «تصدير» and «إرسال» buttons. */
+export function saveAsDialog(app) {
+  const st = { fmt: 'project' };
+  const name = h('input', { value: app.projectName, 'aria-label': 'الاسم' });
+  const FORMATS = [['project', 'كلمة'], ['png', 'PNG'], ['jpg', 'JPG'], ['svg', 'SVG'], ['gif', 'GIF'], ['pdf', 'PDF'], ['svg-simple', 'SVG بسيط'], ['file', 'ملف'], ['apps', 'برامجي']];
+  const chips = h('div', { class: 'chips fmtchips' });
+  const draw = () => { chips.innerHTML = ''; FORMATS.forEach(([k, l]) => chips.append(h('button', { type: 'button', class: 'chip' + (st.fmt === k ? ' on' : ''), 'data-fmt': k, onClick: () => { st.fmt = k; draw(); } }, l))); };
+  draw();
+  const go = async () => {
+    const n = name.value.trim() || app.projectName;
+    if (st.fmt === 'project') {
+      await app.saveNow();
+      if (n !== app.projectName) await app.openProject({ id: uid('prj'), name: n, doc: JSON.parse(JSON.stringify(app.doc)) });
+      await app.saveNow(); closeSheet(); return toast('حُفظ');
+    }
+    const prev = app.projectName; app.projectName = n;
+    try {
+      if (st.fmt === 'file') await saveProjectFile(app);
+      else if (st.fmt === 'apps') { closeSheet(); return sendDialog(app); }
+      else await exportAs(app, st.fmt);
+    } finally { app.projectName = prev; }
+    closeSheet();
+  };
+  openSheet('حفظ باسم', h('div', {}, field('الاسم', name), chips, h('div', { class: 'brow' }, btn('save', 'حفظ', go, { class: 'primary' }))));
+}
+
+/** One file in one format: the whole artboard, transparent unless JPG. */
+export async function exportAs(app, kind, { objects = null, size = 4000 } = {}) {
+  try {
+    await preloadFonts(app.doc.objects);
+    const o = objects || (app.selection.length ? app.selected : app.doc.objects);
+    if (!o.length) return toast('فارغ', 'warn');
+    const opts = { objects: o, crop: 'artboard', background: true };
+    if (kind === 'svg') download(new Blob([toSVG(app.doc, opts)], { type: 'image/svg+xml' }), fname(app, 'svg'));
+    if (kind === 'svg-simple') download(new Blob([toSimpleSVG(app.doc, opts)], { type: 'image/svg+xml' }), fname(app, 'svg'));
+    if (kind === 'png') download(await svgToPNG(toSVG(app.doc, opts), size), fname(app, 'png'));
+    if (kind === 'jpg') download(await svgToJPG(toSVG(app.doc, { ...opts, background: true }), size, app.doc.background || '#ffffff'), fname(app, 'jpg'));
+    if (kind === 'gif') download(await svgToGIF(toSVG(app.doc, { ...opts, background: false }), Math.min(size, 2000)), fname(app, 'gif'));
+    if (kind === 'pdf') download(await svgToPDF(toSVG(app.doc, opts)), fname(app, 'pdf'));
+    toast('حُفظ');
+  } catch (e) { console.error(e); toast('تعذّر الحفظ', 'error'); }
+}
+
+/** Send the design to one of the other four programs. */
+export function sendDialog(app) {
+  const send = (to) => async () => {
+    try {
+      const objs = app.selection.length ? app.selected : app.doc.objects;
+      if (!objs.length) return toast('فارغ', 'warn');
+      const svg = toSVG(app.doc, { objects: objs, crop: 'content', background: false });
+      const png = await svgToPNG(svg, 2000);
+      await sendToApp(to, { name: app.projectName, png, svg, width: app.doc.width, height: app.doc.height });
+      closeSheet(); toast(`أُرسل إلى ${APPS[to]}`);
+    } catch (e) { console.error(e); toast('تعذّر الإرسال', 'error'); }
+  };
+  openSheet('برامجي', h('div', { class: 'mgrid' },
+    btn('image', APPS.suwar, send('suwar')), btn('gif', APPS.haraka, send('haraka')),
+    btn('preview', APPS.mashhad, send('mashhad')), btn('send', APPS.sada, send('sada'))));
+}
+
 export function exportDialog(app) {
   const st = { what: app.selection.length ? 'selection' : 'all', crop: 'artboard', size: 4000, bg: true };
   const objs = () => (st.what === 'selection' ? app.selected : app.doc.objects);
@@ -177,7 +239,7 @@ async function sendAnimation(app) {
     const objs = app.selection.length ? app.selected : app.doc.objects;
     const svg = toSVG(app.doc, { objects: objs, crop: 'content', background: false });
     const id = await sendToAnimation({ kind: 'svg', name: app.projectName, svg, width: app.doc.width, height: app.doc.height });
-    toast('أُرسل التركيب إلى برنامج الصور المتحركة. افتحه لتجده في «الوارد».');
+    toast('أُرسل إلى لقطة');
     return id;
   } catch (e) { console.error(e); toast('تعذّر الإرسال', 'error'); }
 }
@@ -185,7 +247,7 @@ async function sendAnimation(app) {
 export function aboutDialog() {
   openSheet('عن كلمة', h('div', { class: 'about' },
     h('p', {}, 'كلمة: برنامج شخصي للخط العربي والتركيبات الخطية. يعمل بلا إنترنت بعد أول تحميل.'),
-    h('h4', {}, 'الخطوط المضمّنة (كلها برخصة SIL OFL 1.1)'),
+    h('h4', {}, 'الخطوط المضمّنة'),
     h('ul', {}, listFonts().filter((f) => !f.user).map((f) => h('li', {}, `${f.name} (${f.style}) — ${f.license}`))),
     h('p', { class: 'hint' }, 'المكتبات: HarfBuzz (تشكيل النص)، Paper.js (العمليات المتجهية)، jsPDF وsvg2pdf (PDF)، Lucide (الأيقونات).')));
 }

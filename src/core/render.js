@@ -1,6 +1,7 @@
 // Renders the document to SVG markup. The same code drives the on-screen
 // canvas and the SVG/PNG/PDF exports, so what you see is what you export.
 import { localD } from './geometry.js';
+import { adjustFilter } from './adjust.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = (n) => (Math.round(n * 1000) / 1000).toString();
@@ -164,7 +165,9 @@ export function renderObject(o, opts = {}) {
   const dataId = opts.forExport ? '' : ` data-id="${o.id}"`;
   const idAttr = opts.forExport ? ` id="${esc(safeId(o.name, o.id))}"` : '';
   if (o.type === 'image') {
-    return `<g${dataId}${idAttr}${t} opacity="${o.opacity ?? 1}"><image href="${esc(o.src)}" width="${num(o.w)}" height="${num(o.h)}" preserveAspectRatio="none"/></g>`;
+    const fid = `adj-${safeId('', o.id)}`;
+    const flt = adjustFilter(fid, o.adjust);
+    return `<g${dataId}${idAttr}${t} opacity="${o.opacity ?? 1}">${flt ? `<defs>${flt}</defs>` : ''}<image href="${esc(o.src)}" width="${num(o.w)}" height="${num(o.h)}" preserveAspectRatio="none"${flt ? ` filter="url(#${fid})"` : ''}/></g>`;
   }
   if (o.type === 'group') {
     return `<g${dataId}${idAttr}${t}>${o.children.map((c) => renderObject(c, { ...opts, nested: true })).join('')}</g>`;

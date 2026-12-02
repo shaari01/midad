@@ -3,7 +3,7 @@
 // the in-app page and scripts/guide.mjs (PDF + DOCX in the repo).
 import { h, icon, openSheet } from './dom.js';
 import { ICONS, FALLBACK } from './icons.js';
-import { CATS, catItems, SHORTCUTS } from './chrome.js';
+import { CATS, catItems, cmdsOf, SHORTCUTS } from './chrome.js';
 import { TOOLBAR } from '../tools/index.js';
 import { toolKeys } from './laptop.js';
 
@@ -40,7 +40,9 @@ export function guideData(app) {
       const k = c.id + '|' + it.label;
       if (seen.has(k)) continue;
       seen.add(k);
-      items.push({ icon: it.icon, label: it.label, hint: it.hint || '', key: keyOf(it) });
+      items.push({ icon: it.icon, label: it.name || it.label, hint: it.hint || '', key: keyOf(it) });
+      // the tool's own commands (its isolation row / context menu)
+      for (const c of cmdsOf(it)) items.push({ icon: c.icon, label: '› ' + c.label, hint: '', key: '', sub: true });
     }
     out.push({ id: c.id, label: c.label, icon: c.icon, items });
   }
@@ -63,7 +65,7 @@ export function openGuide(app) {
       if (!items.length) continue;
       list.append(h('section', { class: 'gsec' },
         h('h3', {}, icon(sec.icon, 18), h('span', {}, sec.label)),
-        items.map((it) => h('div', { class: 'grow' },
+        items.map((it) => h('div', { class: 'grow' + (it.sub ? ' gsub' : '') },
           h('span', { class: 'gic' }, icon(it.icon, 18)),
           h('div', { class: 'gtx' }, h('strong', {}, it.label), it.hint ? h('small', {}, it.hint) : null),
           it.key ? h('kbd', { class: 'laptop-strict' }, it.key) : null))));
@@ -72,8 +74,7 @@ export function openGuide(app) {
   q.addEventListener('input', fill);
   fill();
   openSheet('دليل الأدوات', h('div', {},
-    h('p', { class: 'hint' }, 'كل تبويب وأدواته، ووظيفة كل أداة، واختصارها على اللابتوب. يوجد الدليل أيضًا ملفَّي PDF وDOCX باسم «دليل-كلمة».'),
-    h('div', { class: 'brow' },
+        h('div', { class: 'brow' },
       h('a', { class: 'btn small', href: './دليل-كلمة.pdf', download: 'دليل-كلمة.pdf' }, icon('export', 16), h('span', {}, 'PDF')),
       h('a', { class: 'btn small', href: './دليل-كلمة.docx', download: 'دليل-كلمة.docx' }, icon('export', 16), h('span', {}, 'DOCX'))),
     q, list), { wide: true });
