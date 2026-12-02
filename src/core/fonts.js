@@ -118,3 +118,22 @@ export function readFontName(data) {
 }
 
 export { hb };
+
+/** A CSS font family for a font id (for previews in HTML, e.g. the text window). */
+const cssFamilies = new Map();
+export async function cssFont(id) {
+  const info = fontInfo(id);
+  if (cssFamilies.has(info.id)) return cssFamilies.get(info.id);
+  const fam = 'kf-' + info.id.replace(/[^a-z0-9_-]/gi, '');
+  const p = (async () => {
+    if (typeof FontFace === 'undefined' || typeof document === 'undefined') return null;
+    const u = userFonts.get(info.id);
+    const data = u ? u.data : await fetcher(baseUrl + info.file);
+    const ff = new FontFace(fam, data);
+    await ff.load();
+    document.fonts.add(ff);
+    return fam;
+  })().catch(() => null);
+  cssFamilies.set(info.id, p);
+  return p;
+}

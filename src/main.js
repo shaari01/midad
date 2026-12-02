@@ -3,6 +3,7 @@ import { App } from './ui/app.js';
 import { Canvas, isTyping } from './ui/canvas.js';
 import { tr } from './ui/i18n.js';
 import { h, btn, icon, toast, closeSheet, openSheet } from './ui/dom.js';
+import { openTextWin } from './ui/textwin.js';
 import { renderProps, renderLayers } from './ui/panels.js';
 import { importGraphic, importSVGText, newProjectDialog, projectsDialog, saveAsDialog } from './ui/menus.js';
 import { CATS, catItems, renderCat, setRerender, setIsoHook, openHome, closeHome, applyLook, openContextMenu, closeContext, installTooltips, Clip, flip, shortcutsSheet } from './ui/chrome.js';
@@ -183,6 +184,8 @@ function buildUI() {
   app.on('project-name', () => { nameLbl.textContent = app.projectName; });
   app.on('zoom', (z) => { zoomLbl.textContent = `${Math.round(z * 100)}%`; });
   app.on('editText', (opt) => {
+    // phone / tablet: the text window above the keyboard (الرسالة 4، البند 2)
+    if (!document.body.classList.contains('laptop') && app.one?.type === 'text') { openTextWin(app, app.one, opt || {}); return; }
     if (Iso.active && Iso.active.sections !== null) Iso.active.sections = ['النص'];
     if (document.body.classList.contains('mobile')) toggleDrawer('props', true);
     refreshPanels();

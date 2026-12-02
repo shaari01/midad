@@ -63,7 +63,8 @@ export const scenarios = [
       await ta.blur();
       let d = await doc(page);
       expect(d.objects.length === 1 && d.objects[0].text === 'محمد رسول الله', 'text not set');
-      // the phone wrote on the isolation page: ✓ first
+      // the phone writes in the text window above the keyboard: ✓ there, then ✓ of the isolation page
+      if (await page.locator('.textwin .twok:visible').count()) { await page.locator('.textwin .twok').click(); await page.waitForTimeout(200); }
       if (await page.locator('.isotop .isook:visible').count()) { await page.locator('.isotop .isook').click(); await page.waitForTimeout(300); }
       await page.locator('.catbar [data-cat=text]:visible').first().click();
       await page.locator('[data-item=font]:visible').first().click();
@@ -669,8 +670,8 @@ scenarios.push({
     // the sticker is still in the library after a reload
     await page.reload();
     await page.waitForFunction(() => window.midad?.booted);
-    await page.evaluate(() => window.midad.closeStart());
     await page.waitForTimeout(400);
+    await page.evaluate(() => window.midad.closeStart());
     await openLib(page);
     await page.waitForSelector('.libgrid .libcard');
     await page.locator('.libgrid .libdel').first().click();
@@ -758,7 +759,8 @@ scenarios.push({
     };
     await enter();
     expect(!(await page.locator('.bottombar').isVisible()), 'bottom bars still shown in isolation');
-    await page.waitForSelector('.isodock .colorpick .spectrum', { timeout: 3000 });
+    await page.waitForSelector('.isodock .colorpick .hsltrack[data-k=l]', { timeout: 3000 });
+    expect(await page.locator('.isodock .colorpick .hsltrack').count() === 3, 'three colour sliders');
     const ghost = await page.evaluate(() => [...document.querySelectorAll('#content > [data-id]')].map((e) => e.style.opacity));
     expect(ghost.includes('0.3'), 'rest of the design not ghosted');
     const recolor = () => page.evaluate((id) => { const { app } = window.midad; app.doc.objects.find((o) => o.id === id).style.fills[0].color = '#ff0000'; app.commit('لون'); app.render({ panels: true }); }, a);
@@ -816,11 +818,11 @@ scenarios.push({
     await page.mouse.move(b0.x + 60, b0.y + 15); await page.mouse.down(); await page.mouse.move(b0.x - 100, b0.y + 215, { steps: 5 }); await page.mouse.up();
     const b1 = await fp.boundingBox();
     expect(Math.abs(b1.y - b0.y - 200) < 4, 'floating panel did not move');
-    // one spectrum, no saved swatches (التصحيحات §7): a tap on it colours the layer
-    const sp = await fp.locator('.spectrum').boundingBox();
-    await page.touchscreen.tap(sp.x + 2, sp.y + sp.height / 2);
+    // three thin sliders, no saved swatches (الرسالة 4، البند 3): a tap on the hue slider colours the layer red
+    const sp = await fp.locator('.hsltrack[data-k=h]').boundingBox();
+    await page.touchscreen.tap(sp.x + 1, sp.y + sp.height / 2);
     await page.waitForTimeout(150);
-    expect(/^#f[0-9a-f]0[0-9a-f]0[0-9a-f]$/i.test((await doc(page)).objects[0].style.fills[0].color), 'spectrum did not colour the layer: ' + (await doc(page)).objects[0].style.fills[0].color);
+    expect(/^#[c-f][0-9a-f][0-4][0-9a-f][0-4][0-9a-f]$/i.test((await doc(page)).objects[0].style.fills[0].color), 'hue slider did not colour the layer: ' + (await doc(page)).objects[0].style.fills[0].color);
     await shot('color');
     await fp.locator('.fphead .btn').tap();
     expect(!(await fp.count()), 'floating panel did not close');
@@ -1212,5 +1214,75 @@ scenarios.push({
     await page.click('.multibar [title="دمج"]');
     await page.waitForTimeout(1500);
     expect((await doc(page)).objects.length === before - 1, 'merge did not make one layer');
+  },
+});
+
+/* ---------------- الرسالة 4: نافذة النص فوق لوحة المفاتيح، وثلاثة منزلقات للون ---------------- */
+scenarios.push({
+  phase: 15, id: 'textwin', name: 'كلمة: نافذة النص فوق لوحة المفاتيح، وشريط الألوان بثلاثة منزلقات', viewports: ['phone', 'laptop'],
+  async run({ page, vp, expect, shot }) {
+    await fresh(page);
+    const id = await addText(page, 'الله', { fontId: 'diwani' });
+    await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.emit('editText'); }, id);
+    await page.waitForTimeout(400);
+    if (vp === 'laptop') {
+      expect(!(await page.locator('.textwin').count()), 'the laptop edits text in its panel');
+    } else {
+      await page.waitForSelector('.textwin .twta');
+      const ta = page.locator('.textwin .twta');
+      await page.waitForFunction(() => /kf-diwani/.test(document.querySelector('.textwin .twta').style.fontFamily), null, { timeout: 8000 });
+      const h1 = (await ta.boundingBox()).height;
+      await ta.fill('بسم الله\nالرحمن\nالرحيم\nسطر\nسطر\nسطر');
+      await page.waitForTimeout(150);
+      const h2 = (await ta.boundingBox()).height;
+      const lh = await ta.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+      expect(h2 > h1 && h2 <= lh * 4 + 16, `window should grow up to 4 lines (${h1} → ${h2}, line ${lh})`);
+      expect((await doc(page)).objects[0].text.startsWith('بسم الله'), 'text not shown live on the canvas');
+      await shot('textwin');
+      // ✕ restores
+      await page.locator('.textwin .twno').click();
+      expect((await doc(page)).objects[0].text === 'الله' && !(await page.locator('.textwin').count()), '✕ did not cancel');
+      // ✓ applies as one step
+      await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.emit('editText'); }, id);
+      await page.locator('.textwin .twta').fill('محمد');
+      const u0 = await page.evaluate(() => window.midad.app.undoStack.length);
+      await page.locator('.textwin .twok').click();
+      expect((await doc(page)).objects[0].text === 'محمد', '✓ lost the text');
+      expect(await page.evaluate(() => window.midad.app.undoStack.length) === u0 + 1, '✓ should be one undo step');
+      // a new text layer cancelled with ✕ leaves nothing behind
+      const n0 = (await doc(page)).objects.length;
+      await page.evaluate(() => window.midad.app.emit('newTextLayer'));
+      await page.waitForSelector('.textwin');
+      await page.locator('.textwin .twno').click();
+      expect((await doc(page)).objects.length === n0, '✕ on a new text kept an empty layer');
+    }
+    // colour: three thin sliders that recolour live
+    await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.render({ panels: true }); }, id);
+    await page.locator('.catbar [data-cat=text]:visible').first().click();
+    await page.locator('[data-item=tcolor]:visible').first().click();
+    const P = vp === 'phone' ? '.isodock .colorpick' : '.cmdfloat .colorpick';
+    await page.waitForSelector(`${P} .hsltrack[data-k=l]`);
+    expect(await page.locator(`${P} .hsltrack`).count() === 3, 'three sliders');
+    const tr = async (k) => page.locator(`${P} .hsltrack[data-k=${k}]`).boundingBox();
+    const tap = async (b, t) => { if (vp === 'phone') await page.touchscreen.tap(b.x + b.width * t, b.y + b.height / 2); else await page.mouse.click(b.x + b.width * t, b.y + b.height / 2); await page.waitForTimeout(120); };
+    await tap(await tr('h'), 0.4); // green
+    await tap(await tr('s'), 0.98);
+    await tap(await tr('l'), 0.5);
+    let c = (await doc(page)).objects[0].style.fills[0].color;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    expect(g > 150 && r < 120 && b < 120, 'green expected, got ' + c);
+    const bg = await page.locator(`${P} .hsltrack[data-k=s]`).evaluate((e) => e.style.background);
+    expect(/120|11\d|12\d/.test(bg) || bg.includes('rgb'), 'saturation slider not recoloured: ' + bg);
+    await tap(await tr('l'), 0.97);
+    c = (await doc(page)).objects[0].style.fills[0].color;
+    expect(parseInt(c.slice(3, 5), 16) < 40, 'lightness end should be dark, got ' + c);
+    await shot('hsl');
+    // the square: nothing on touch, HEX on the laptop
+    await page.locator(`${P} .colorsq`).click();
+    expect((await page.locator('.hexin:visible').count()) === (vp === 'laptop' ? 1 : 0), 'HEX field only on the laptop');
+    if (vp === 'laptop') {
+      await page.locator('.hexin').fill('#E6B422'); await page.locator('.hexin').press('Enter');
+      expect((await doc(page)).objects[0].style.fills[0].color.toLowerCase() === '#e6b422', 'HEX not applied');
+    }
   },
 });

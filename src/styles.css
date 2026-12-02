@@ -717,3 +717,23 @@ body.mobile .catbar { justify-content: space-around; }
 body.mobile .catbar .btn { flex: none; width: var(--hit); max-width: var(--hit); }
 .lsmore svg { width: 12px; height: 12px; pointer-events: none; }
 .tablet-tab { display: none; } body.tablet .side .tabs .tablet-tab { display: grid; place-items: center; }
+
+/* الرسالة 4، البند 2: the text window glued to the top of the keyboard */
+.textwin { position: fixed; left: 0; right: 0; bottom: 0; z-index: 85; background: var(--panel); border-top: 2px solid var(--accent); box-shadow: 0 -8px 24px rgba(0,0,0,.45); padding: 6px 8px 2px; display: flex; flex-direction: column; gap: 2px; }
+.textwin .twta { width: 100%; resize: none; overflow-y: auto; min-height: 0; border: 1px solid var(--line); border-radius: 10px; background: #fbf8f1; color: #1b1b1b; font-family: 'MidadUI', serif; font-size: 22px; line-height: 1.6; padding: 4px 10px; }
+.textwin .twbar { display: flex; align-items: center; }
+.textwin .twbar .btn { min-width: var(--hit); min-height: var(--hit); padding: 0; background: transparent; border-color: transparent; }
+.textwin .twok { color: var(--accent-ink) !important; background: var(--accent) !important; border-radius: 9px; }
+.textwin .twno { color: var(--danger); }
+
+/* الرسالة 4، البند 3: three thin sliders (hue, saturation, lightness) + the colour square */
+.colorpick { display: flex; align-items: center; gap: 8px; min-height: 0; position: relative; flex-wrap: wrap; }
+.colorsq { flex: none; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); padding: 0; cursor: default; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+body.laptop .colorsq { cursor: pointer; }
+.hslbars { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 9px; padding: 4px 0; }
+.hsltrack { position: relative; height: 8px; border-radius: 4px; touch-action: pan-y; cursor: pointer; }
+.hsltrack::before { content: ''; position: absolute; inset: -7px 0; } /* a taller touch area */
+.hslknob { position: absolute; top: 50%; width: 12px; height: 16px; transform: translateY(-50%); border-radius: 5px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; left: 0; margin-left: -6px; }
+.hexin { width: 90px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 13px monospace; padding: 0 6px; }
+.cmdopts .colorpick { padding: 2px 0; }
+.textwin .twbar { direction: ltr; }

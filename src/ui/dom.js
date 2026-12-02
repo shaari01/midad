@@ -122,55 +122,103 @@ function guardRange(rng, num, fire) {
 }
 const round = (v) => Math.round(Number(v) * 100) / 100;
 
-/** «منزلق الألوان الواحد» (التصحيحات §7): one thin horizontal spectrum
- *  (red → violet, then white, grey, black). Dragging a finger along it sets
- *  the colour live; the small square shows the current colour and opens the
- *  precise picker. A vertical scroll over it never changes the colour. */
-export const SPECTRUM = ['#ff0000', '#ff8000', '#ffff00', '#00c000', '#00c0ff', '#0040ff', '#8000ff', '#ff00ff', '#ffffff', '#808080', '#000000'];
-export function spectrumColor(t) {
-  t = Math.min(1, Math.max(0, t));
-  const n = SPECTRUM.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i;
-  const a = hexRGB(SPECTRUM[i]), b = hexRGB(SPECTRUM[i + 1]);
-  return '#' + a.map((v, k) => Math.round(v + (b[k] - v) * f).toString(16).padStart(2, '0')).join('');
+/** «شريط الألوان» (الرسالة 4، البند 3، بدل البند 7 من التصحيحات): three thin
+ *  horizontal sliders, one above the other: hue (red → violet), saturation
+ *  (grey → pure) and lightness (light → dark). They recolour live with the
+ *  chosen colour. A small square shows the colour: on the phone it does
+ *  nothing, on the laptop it opens a HEX field. No circles, no saved colours.
+ *  A finger moves a slider only when dragged sideways; a vertical swipe scrolls. */
+const HUE_MAX = 300; // red … violet
+export function hexToHsl(hex) {
+  const [r, g, b] = hexRGB(hex).map((v) => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let hh = 0, ss = 0;
+  if (d) {
+    ss = d / (1 - Math.abs(2 * l - 1));
+    hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hh *= 60; if (hh < 0) hh += 360;
+  }
+  return [hh, ss * 100, l * 100];
+}
+export function hslToHex(hh, ss, l) {
+  ss /= 100; l /= 100;
+  const k = (n) => (n + hh / 30) % 12, a = ss * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return '#' + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 }
 const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(toHex(c).slice(i, i + 2), 16));
 export function colorInput(value, onChange, { onInput } = {}) {
-  const inp = h('input', { type: 'color', value: toHex(value), class: 'color', 'aria-label': 'لون' });
-  const bar = h('div', { class: 'spectrum', style: { background: `linear-gradient(to right, ${SPECTRUM.join(',')})` }, role: 'slider', 'aria-label': 'لون' });
-  const knob = h('span', { class: 'spknob' });
-  bar.append(knob);
-  // start the knob where the current colour sits on the spectrum (nearest match)
-  { const v = hexRGB(toHex(value)); let best = 0, bd = Infinity;
-    for (let k = 0; k <= 200; k++) { const c = hexRGB(spectrumColor(k / 200)); const d = c.reduce((m, x, j) => m + (x - v[j]) ** 2, 0); if (d < bd) { bd = d; best = k / 200; } }
-    knob.style.left = `${best * 100}%`; }
-  inp.addEventListener('input', () => onInput?.(inp.value));
-  inp.addEventListener('change', () => onChange(inp.value));
-  let st = null;
-  const at = (e) => { const r = bar.getBoundingClientRect(); const t = (e.clientX - r.left) / r.width; knob.style.left = `${Math.min(100, Math.max(0, t * 100))}%`; return spectrumColor(t); };
-  bar.addEventListener('pointerdown', (e) => {
-    st = { x: e.clientX, y: e.clientY, on: e.pointerType === 'mouse', id: e.pointerId };
-    if (st.on) { try { bar.setPointerCapture(e.pointerId); } catch { /* ignore */ } const c = at(e); inp.value = c; onInput?.(c); }
-  });
-  bar.addEventListener('pointermove', (e) => {
-    if (!st || e.pointerId !== st.id) return;
-    if (!st.on) {
-      const dx = e.clientX - st.x, dy = e.clientY - st.y;
-      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }
-      if (Math.abs(dx) < 6) return;
-      st.on = true; try { bar.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    }
-    const c = at(e); inp.value = c; onInput?.(c);
-  });
-  const end = (e) => {
-    if (!st) return;
-    const s0 = st; st = null;
-    // a plain tap on the bar picks the colour under the finger
-    const c = s0.on ? inp.value : at(e);
-    inp.value = c; onInput?.(c); onChange(c);
+  let [H, S, L] = hexToHsl(toHex(value));
+  if (H > HUE_MAX) H = HUE_MAX;
+  let hex = toHex(value);
+  const sq = h('button', { type: 'button', class: 'colorsq', 'aria-label': 'اللون', title: 'اللون' });
+  const bars = {};
+  const paint = () => {
+    const hs = Math.max(S, 55), hl = Math.min(70, Math.max(35, L));
+    bars.h.track.style.background = `linear-gradient(to right, ${[0, 60, 120, 180, 240, HUE_MAX].map((x) => `hsl(${x} ${hs}% ${hl}%)`).join(',')})`;
+    bars.s.track.style.background = `linear-gradient(to right, hsl(${H} 0% ${L}%), hsl(${H} 100% ${L}%))`;
+    bars.l.track.style.background = `linear-gradient(to right, hsl(${H} ${S}% 100%), hsl(${H} ${S}% 50%), hsl(${H} ${S}% 0%))`;
+    bars.h.knob.style.left = `${(H / HUE_MAX) * 100}%`;
+    bars.s.knob.style.left = `${S}%`;
+    bars.l.knob.style.left = `${100 - L}%`;
+    sq.style.background = hex;
   };
-  bar.addEventListener('pointerup', end);
-  bar.addEventListener('pointercancel', () => { st = null; });
-  return h('div', { class: 'colorpick' }, inp, bar);
+  const setFrom = (k, t, final) => {
+    t = Math.min(1, Math.max(0, t));
+    if (k === 'h') H = t * HUE_MAX; else if (k === 's') S = t * 100; else L = (1 - t) * 100;
+    // moving hue or saturation on a pure grey / black / white gives it some colour
+    if (k === 'h' && S < 5) { S = 100; if (L < 15 || L > 90) L = 50; }
+    if ((k === 'h' || k === 's') && (L < 3 || L > 97)) L = 50;
+    hex = hslToHex(H, S, L);
+    paint();
+    onInput?.(hex);
+    if (final) onChange(hex);
+  };
+  const bar = (k, label) => {
+    const knob = h('span', { class: 'hslknob' });
+    const track = h('div', { class: 'hsltrack', 'data-k': k, role: 'slider', 'aria-label': label, title: label }, knob);
+    let st = null;
+    const at = (e) => { const r = track.getBoundingClientRect(); return (e.clientX - r.left) / r.width; };
+    track.addEventListener('pointerdown', (e) => {
+      st = { x: e.clientX, y: e.clientY, on: e.pointerType === 'mouse', id: e.pointerId };
+      if (st.on) { try { track.setPointerCapture(e.pointerId); } catch { /* ignore */ } setFrom(k, at(e), false); }
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      if (!st.on) {
+        const dx = e.clientX - st.x, dy = e.clientY - st.y;
+        if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }
+        if (Math.abs(dx) < 6) return;
+        st.on = true; try { track.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      setFrom(k, at(e), false);
+    });
+    track.addEventListener('pointerup', (e) => { if (!st) return; st = null; setFrom(k, at(e), true); });
+    track.addEventListener('pointercancel', () => { st = null; });
+    bars[k] = { track, knob };
+    return track;
+  };
+  const col = h('div', { class: 'hslbars' }, bar('h', 'اللون'), bar('s', 'الإشباع'), bar('l', 'الدرجة'));
+  // laptop: the square opens a HEX field; on touch it does nothing
+  sq.addEventListener('click', () => {
+    if (!document.body.classList.contains('laptop')) return;
+    const old = wrap.querySelector('.hexin');
+    if (old) { old.remove(); return; }
+    const inp = h('input', { class: 'hexin', value: hex, maxlength: 7, dir: 'ltr', 'aria-label': 'HEX', spellcheck: false });
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') inp.remove();
+      if (e.key !== 'Enter') return;
+      let v = inp.value.trim(); if (!v.startsWith('#')) v = '#' + v;
+      if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) return;
+      hex = toHex(v); [H, S, L] = hexToHsl(hex); if (H > HUE_MAX) H = HUE_MAX;
+      paint(); onInput?.(hex); onChange(hex); inp.remove();
+    });
+    wrap.append(inp); inp.focus(); inp.select();
+  });
+  const wrap = h('div', { class: 'colorpick' }, sq, col);
+  paint();
+  return wrap;
 }
 export function toHex(c) {
   if (!c) return '#000000';
