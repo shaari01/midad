@@ -61,7 +61,7 @@ setCatalogDeps({
   openFontPicker: (a, o) => openFontPicker(a, o),
   convertSelection: (a) => convertSelection(a),
   importGraphic: (a) => importGraphic(a),
-  openLibrary: (a) => openLibrary(a),
+  openLibrary: (a, t) => openLibrary(a, t),
   importFromApps: (a) => importFromApps(a),
   replaceImage: (a) => replaceImage(a),
   flip: (a, ax) => flip(a, ax),

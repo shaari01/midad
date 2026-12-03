@@ -10,6 +10,7 @@ import { cmdsOf } from './catalog.js';
 export function runCmd(app, c, { show, onSec }) {
   if (c.tool && app.tool !== c.tool) app.setTool(c.tool);
   if (c.run) c.run(app);
+  if (c.panel) { show(c.panel(app)); onSec?.(null); return true; }
   if (c.slider || c.color) { show(control(app, c)); onSec?.(null); return true; }
   if (c.sec) { show(null); onSec?.(c.sec); return true; }
   return false;
@@ -36,13 +37,13 @@ export function cmdPanel(app, it, { onSec, compact = false, from = 0 } = {}) {
   const show = (el) => { opts.innerHTML = ''; if (el) opts.append(el); opts.hidden = !el; };
   const pick = (i) => {
     const c = cmds[i]; if (!c) return;
-    row.querySelectorAll('.btn').forEach((b, k) => b.classList.toggle('active', k === i && !!(c.slider || c.color || c.sec || c.tool)));
+    row.querySelectorAll('.btn').forEach((b, k) => b.classList.toggle('active', k === i && !!(c.slider || c.color || c.panel || c.sec || c.tool)));
     runCmd(app, c, { show, onSec });
   };
   cmds.forEach((c, i) => row.append(btn(c.icon, c.label, () => pick(i), { iconOnly: true, title: tr(c.label), class: 'cmd' })));
   const el = h('div', { class: 'cmdpanel' + (compact ? ' compact' : '') }, opts, row);
   // a tool with one control opens it straight away
-  const firstCtl = cmds.findIndex((c, i) => i >= from && (c.slider || c.color || (c.sec && !c.run)));
+  const firstCtl = cmds.findIndex((c, i) => i >= from && (c.slider || c.color || c.panel || (c.sec && !c.run)));
   if (firstCtl >= 0 && (cmds.length - from === 1 || !cmds.slice(from, firstCtl).some((c) => c.run))) setTimeout(() => pick(firstCtl), 0);
   return { el, pick, cmds };
 }

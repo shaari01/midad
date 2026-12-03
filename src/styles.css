@@ -737,3 +737,21 @@ body.laptop .colorsq { cursor: pointer; }
 .hexin { width: 90px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 13px monospace; padding: 0 6px; }
 .cmdopts .colorpick { padding: 2px 0; }
 .textwin .twbar { direction: ltr; }
+
+/* VivaVideo model (Ali, 2026-12-03): the workspace never changes size. The
+   top bar and the bottom area keep one fixed height on the main screen and on
+   every tool page, so the canvas stays put; only what is inside the bottom
+   area changes with the tool. */
+body.mobile { --tbar: 40px; --wb: min(20vh, 160px); }
+body.mobile .topbar, body.mobile.isolate .isotop { height: calc(var(--tbar) + env(safe-area-inset-top)); min-height: 0; flex: none; box-sizing: border-box; }
+body.mobile .bottombar { height: calc(var(--wb) + env(safe-area-inset-bottom)); flex: none; overflow: hidden; justify-content: flex-end; }
+body.mobile .bottombar .catbar { margin-top: auto; }
+body.mobile.isolate .isodock { height: calc(var(--wb) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+body.mobile.isolate .isodock .cmdpanel { height: 100%; justify-content: flex-end; }
+body.mobile.isolate .isodock .cmdopts { flex: 1; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; }
+body.mobile.isolate .isodock .cmdopts[hidden] { display: none; }
+/* a tool's settings panel sits inside the same bottom area, above its command row */
+body.isolate.mobile .side { position: fixed; top: auto; bottom: calc(38px + env(safe-area-inset-bottom)); height: calc(var(--wb) - 38px); border-radius: 0; border-top: 1px solid var(--line); box-shadow: none; z-index: 21; }
+.fxpanel { display: flex; flex-direction: column; gap: 2px; }
+.fxpanel .slider .srow { grid-template-columns: 24px 1fr 24px 44px; }
+body.isolate.mobile:not([data-drawer=props]) .side { visibility: hidden; pointer-events: none; }

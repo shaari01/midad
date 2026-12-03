@@ -1286,3 +1286,59 @@ scenarios.push({
     }
   },
 });
+
+/* ---------------- VivaVideo model: a workspace that never changes size ---------------- */
+scenarios.push({
+  phase: 16, id: 'fixedstage', name: 'كلمة: مساحة عمل ثابتة لا تتغير مع أي أداة، وصفحة مؤثرات بقوة ولون لكل مؤثر', viewports: ['phone'],
+  async run({ page, expect, shot }) {
+    await fresh(page);
+    const id = await addText(page, 'الله', { size: 300, m: [1, 0, 0, 1, 300, 350] });
+    await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.render({ panels: true }); }, id);
+    await page.waitForTimeout(300);
+    const box = async () => { const b = await page.locator('.stage').boundingBox(); return [b.x, b.y, b.width, b.height].map(Math.round).join(','); };
+    const b0 = await box();
+    const same = async (where) => { await page.waitForTimeout(350); const b = await box(); expect(b === b0, `workspace changed on ${where}: ${b0} → ${b}`); };
+    for (const c of ['text', 'media', 'look', 'page']) { await page.click(`.catbar [data-cat=${c}]`); await same(`tab ${c}`); }
+    const open = async (cat, item) => { await page.click(`.catbar [data-cat=${cat}]`); await page.waitForTimeout(150); await page.click(`.toolrow [data-item=${item}]`); await page.waitForTimeout(400); };
+    const close = async () => { await page.click('.isotop .isook'); await page.waitForTimeout(350); };
+    for (const [cat, item] of [['text', 'tsize'], ['text', 'tcolor'], ['text', 'spacing'], ['look', 'stroke'], ['media', 'pen']]) {
+      await page.evaluate((i) => window.midad.app.select(i), id);
+      await open(cat, item); await same(item);
+      // every command of the row keeps the workspace too
+      const n = await page.locator('.isodock .cmdrow .btn').count();
+      for (let k = 1; k < n; k++) { await page.locator('.isodock .cmdrow .btn').nth(k).click(); await same(`${item} command ${k}`); }
+      await close(); await same(`after ${item}`);
+    }
+    // effects page: each effect has its strength and its colour together
+    await page.evaluate((i) => window.midad.app.select(i), id);
+    await open('look', 'effects');
+    await same('effects');
+    await page.locator('.isodock .cmdrow .btn[title="ظل"]').click();
+    await page.waitForSelector('.isodock .fxpanel .hsltrack');
+    const r = page.locator('.isodock .fxpanel input[type=range]');
+    await r.evaluate((e) => { e.value = 20; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForTimeout(150);
+    expect((await doc(page)).objects[0].style.shadow?.blur === 20, 'shadow strength not applied');
+    await same('effects: shadow');
+    await shot('effects');
+    await page.locator('.isodock .cmdrow .btn[title="توهج"]').click();
+    const hb = await page.locator('.isodock .fxpanel .hsltrack[data-k=h]').boundingBox();
+    await page.touchscreen.tap(hb.x + hb.width * 0.6, hb.y + hb.height / 2);
+    await page.waitForTimeout(150);
+    expect(!!(await doc(page)).objects[0].style.glow, 'glow colour should switch glow on');
+    await page.locator('.isodock .cmdrow .btn[title="بلا"]').click();
+    expect(!(await doc(page)).objects[0].style.shadow && !(await doc(page)).objects[0].style.glow, '«بلا» should remove the effects');
+    await close();
+    // the text window does not move the workspace either
+    await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.emit('editText'); }, id);
+    await page.waitForSelector('.textwin');
+    await same('text window');
+    await shot('textwin');
+    await page.locator('.textwin .twno').click();
+    // stickers: one tap from «صورة وشكل»
+    await page.click('.catbar [data-cat=media]');
+    await page.click('.toolrow [data-item=sticker]');
+    await page.waitForSelector('.libtabs .chip.on');
+    expect((await page.locator('.libtabs .chip.on').textContent()).includes('ملصقات'), 'sticker tool should open the stickers');
+  },
+});

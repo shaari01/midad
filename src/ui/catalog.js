@@ -8,9 +8,10 @@
 //   { icon, label, color: { get(app), set(app, c) } } the one spectrum slider
 //   { icon, label, sec: ['section title', …] }      settings that need more than one slider
 //   { icon, label, tool: 'id' }                      switch to a sub tool
+//   { icon, label, panel(app) → element }            a small custom control (an effect: strength + colour)
 // Labels are one word; the longer name and the explanation (`hint`) are only
 // used by the guide (دليل-كلمة PDF / DOCX).
-import { toast } from './dom.js';
+import { toast, h, slider, colorInput } from './dom.js';
 import { keepAnchor } from '../tools/text.js';
 import { clone } from '../core/model.js';
 import { ADJUST } from '../core/adjust.js';
@@ -58,6 +59,24 @@ const align = (how) => async (app) => { const m = await import('../phase7.js'); 
 const guide = (axis) => (app) => { app.doc.guides.push({ axis, pos: axis === 'x' ? app.doc.width / 2 : app.doc.height / 2 }); app.commit('دليل'); app.render(); };
 const textAlign = (v) => (app) => { const o = T(app); if (!o) return; keepAnchor(o, () => { o.align = v; }); app.commit('محاذاة'); app.render({ panels: true }); };
 const MARKS = /[ً-ْٰ]/g;
+
+/** One effect on the effects page: its strength (0 removes it) and its colour, together. */
+function fxCmd(key, icon, label, prop, min, max, def) {
+  const ST = (a) => S(a).map((o) => o.style);
+  const ensure = (st) => (st[key] = st[key] || JSON.parse(JSON.stringify(def)));
+  return {
+    icon, label,
+    panel: (a) => {
+      const cur = ST(a).find((st) => st[key])?.[key];
+      const val = cur ? cur[prop] ?? def[prop] : 0;
+      const set = (v) => ST(a).forEach((st) => { if (!v) st[key] = null; else ensure(st)[prop] = v; });
+      const color = (c) => ST(a).forEach((st) => { ensure(st).color = c; });
+      return h('div', { class: 'fxpanel' },
+        slider(label, val, { min, max, step: 1, onInput: (v) => { set(v); a.render(); }, onChange: () => { a.commit(label); a.render(); } }),
+        colorInput(cur?.color || def.color, (c) => { color(c); a.commit(label); a.render(); }, { onInput: (c) => { color(c); a.render(); } }));
+    },
+  };
+}
 
 export function catItems(app, cat) {
   switch (cat) {
@@ -117,6 +136,7 @@ export function catItems(app, cat) {
           { icon: 'fileInput', label: 'برامجي', run: (a) => D.importFromApps(a) },
           { icon: 'replace', label: 'استبدال', run: (a) => D.replaceImage(a) },
         ] },
+      { id: 'sticker', icon: 'sticker', label: 'ملصق', name: 'ملصق', hint: 'ملصقاتك في «مكتبتي»: إضافة وحفظ وحذف', direct: (a) => D.openLibrary(a, 'stickers') },
       { id: 'trace', icon: 'scan', label: 'فيكتور', name: 'تحويل إلى فيكتور', hint: 'تعقّب الصورة: حذف الخلفية، عدد الألوان، النعومة، تجاهل البقع', need: 'image', sec: ['تحويل الصورة إلى شكل'] },
       { id: 'adjust', icon: 'adjust', label: 'ضبط', name: 'ضبط الصورة', hint: 'سطوع، تباين، وضوح، حدة، إضاءات، ظلال، تشبع، حرارة، أبيض وأسود', need: 'image',
         cmds: [
@@ -185,7 +205,15 @@ export function catItems(app, cat) {
           { icon: 'image', label: 'صورة', sec: ['التعبئة'], run: (a) => setFillType(a, 'image') },
         ] },
       { id: 'stroke', icon: 'square', label: 'حدود', name: 'حدود', hint: 'لون، سماكة، داخل/وسط/خارج، حدّ ثانٍ', need: 'any', sec: ['الحدود'] },
-      { id: 'effects', icon: 'sparkles', label: 'مؤثرات', name: 'مؤثرات', hint: 'ظل، توهج، بروز، Contour', need: 'any', sec: ['تأثيرات'] },
+      { id: 'effects', icon: 'sparkles', label: 'مؤثرات', name: 'مؤثرات', hint: 'ظل، توهج، بروز، تكرار الحدود؛ لكل مؤثر قوته ولونه', need: 'any',
+        cmds: [
+          fxCmd('shadow', 'fxShadow', 'ظل', 'blur', 0, 40, { dx: 6, dy: 8, blur: 6, color: '#000000', opacity: 0.4 }),
+          fxCmd('glow', 'fxGlow', 'توهج', 'blur', 0, 50, { blur: 10, color: '#ffc400', opacity: 0.9, strength: 1 }),
+          fxCmd('extrude', 'fxExtrude', 'بروز', 'depth', 0, 80, { depth: 12, angle: 45, color: '#4a3b22' }),
+          fxCmd('contour', 'fxContour', 'تكرار', 'count', 0, 12, { count: 3, distance: 8, width: 2, color: '#7a1f1f', direction: 'out' }),
+          { icon: 'ban', label: 'بلا', run: (a) => { S(a).map((o) => o.style).forEach((st) => { st.shadow = null; st.glow = null; st.extrude = null; st.contour = null; }); a.commit('بلا مؤثرات'); a.render({ panels: true }); } },
+          { icon: 'settings2', label: 'تفاصيل', sec: ['تأثيرات'] },
+        ] },
       { id: 'transform', icon: 'transform', label: 'تحويل', name: 'تحويل (Transform)', hint: 'تكبير وتصغير، تدوير، إمالة، منظور، تشويه حر، قلب', need: 'any',
         cmds: [
           { icon: 'scaling', label: 'حجم', sec: ['الموضع والحجم'] },
