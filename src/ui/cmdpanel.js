@@ -25,7 +25,7 @@ function control(app, c) {
   return slider(tr(c.label), Number(s.get(app)) || 0, {
     min: s.min, max: s.max, step: s.step || 1,
     onInput: (v) => { s.set(app, v); app.render(); window.midad?.canvas?.draw?.(); },
-    onChange: () => { app.commit(tr(c.label)); app.render(); },
+    onChange: () => { app.commit(tr(c.label)); app.render(); s.done?.(app); },
   });
 }
 
@@ -35,12 +35,20 @@ export function cmdPanel(app, it, { onSec, compact = false, from = 0 } = {}) {
   const opts = h('div', { class: 'cmdopts', hidden: true });
   const row = h('div', { class: 'cmdrow', role: 'toolbar', 'aria-label': tr(it.label) });
   const show = (el) => { opts.innerHTML = ''; if (el) opts.append(el); opts.hidden = !el; };
+  // a mode command (`on`) stays lit while its mode is chosen; a control
+  // command stays lit while its control is open
+  const mark = (i) => row.querySelectorAll('.btn').forEach((b, k) => {
+    const c = cmds[k];
+    b.classList.toggle('active', c?.on ? !!c.on(app) : k === i && !!(c.slider || c.color || c.panel || c.sec || c.tool));
+  });
   const pick = (i) => {
     const c = cmds[i]; if (!c) return;
-    row.querySelectorAll('.btn').forEach((b, k) => b.classList.toggle('active', k === i && !!(c.slider || c.color || c.panel || c.sec || c.tool)));
-    runCmd(app, c, { show, onSec });
+    const r = runCmd(app, c, { show, onSec });
+    mark(i);
+    Promise.resolve(r).then(() => setTimeout(() => mark(i), 30));
   };
   cmds.forEach((c, i) => row.append(btn(c.icon, c.label, () => pick(i), { iconOnly: true, title: tr(c.label), class: 'cmd' })));
+  setTimeout(() => mark(-1), 0);
   const el = h('div', { class: 'cmdpanel' + (compact ? ' compact' : '') }, opts, row);
   // a tool with one control opens it straight away
   const firstCtl = cmds.findIndex((c, i) => i >= from && (c.slider || c.color || c.panel || (c.sec && !c.run)));

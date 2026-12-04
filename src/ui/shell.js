@@ -1,7 +1,7 @@
 // Spec v2 shell: interface detection (phone / tablet / laptop), the start
 // screen, the phone's layers strip, the isolation page, the zoom lens and
 // full screen.
-import { h, btn, icon, toast, openSheet, closeSheet, slider } from './dom.js';
+import { h, btn, icon, toast, openSheet, closeSheet, slider, pickFile } from './dom.js';
 import { tr } from './i18n.js';
 import { Store } from '../core/store.js';
 import { toSVG } from '../core/export.js';
@@ -49,13 +49,29 @@ export async function openStart(app) {
   if (tok !== startTok) return; // closed while loading
   const go = async (fn) => { closeStart(); goFullscreen(); await fn(); };
   const row = (ic, label, run) => h('button', { type: 'button', class: 'strow', title: label, onClick: run }, icon(ic, 20), h('span', {}, label));
-  const cards = h('div', { class: 'stcards' }, list.slice(0, 40).map((p) => h('button', {
-    type: 'button', class: 'stcard' + (p.id === app.projectId ? ' on' : ''), title: p.name,
-    onClick: () => go(async () => { if (p.id !== app.projectId) { await app.saveNow(); await app.openProject(await Store.loadProject(p.id)); } }),
-  }, p.thumb ? h('img', { src: p.thumb, alt: '' }) : h('span', { class: 'stph' }, 'ك'), h('b', {}, p.name))));
+  // previous projects: pinned first; each card has pin, open and delete (icons only)
+  const pins = app.settings.pinned || [];
+  const sorted = [...list].sort((x, y) => (pins.includes(y.id) ? 1 : 0) - (pins.includes(x.id) ? 1 : 0));
+  const openP = (p) => go(async () => { if (p.id !== app.projectId) { await app.saveNow(); await app.openProject(await Store.loadProject(p.id)); } });
+  const cards = h('div', { class: 'stcards' }, sorted.slice(0, 60).map((p) => {
+    const pinned = pins.includes(p.id);
+    return h('div', { class: 'stcard' + (p.id === app.projectId ? ' on' : '') + (pinned ? ' pinned' : ''), 'data-id': p.id },
+      h('button', { type: 'button', class: 'stthumb', title: p.name, 'aria-label': p.name, onClick: () => openP(p) },
+        p.thumb ? h('img', { src: p.thumb, alt: '' }) : h('span', { class: 'stph' }, 'ك')),
+      h('b', {}, p.name),
+      h('div', { class: 'stacts' },
+        btn('pin', 'تثبيت', () => { app.settings.pinned = pinned ? pins.filter((x) => x !== p.id) : [p.id, ...pins]; app.saveSettings?.(); openStart(app); }, { iconOnly: true, class: 'ghost' + (pinned ? ' active' : ''), title: 'تثبيت' }),
+        btn('open', 'فتح', () => openP(p), { iconOnly: true, class: 'ghost', title: 'فتح' }),
+        btn('trash', 'حذف', async () => {
+          if (p.id === app.projectId) return toast('مفتوح');
+          if (!(await confirmSheet(`حذف «${p.name}»؟`, 'حذف', 'إلغاء'))) return;
+          await Store.deleteProject(p.id); app.settings.pinned = pins.filter((x) => x !== p.id); app.saveSettings?.(); openStart(app);
+        }, { iconOnly: true, class: 'ghost', title: 'حذف' })));
+  }));
   const { saveAsDialog } = await import('./menus.js');
   const el = h('div', { class: 'startscreen', role: 'dialog', 'aria-label': 'كلمة' },
     h('div', { class: 'sthead' },
+      h('div', { class: 'stbrand' }, h('span', { class: 'stlogo' }, 'ك'), h('h1', {}, 'كلمة')),
       app.projectId ? btn('close', 'رجوع', () => { closeStart(); goFullscreen(); }, { iconOnly: true, class: 'ghost stclose', title: 'رجوع' }) : null),
     h('nav', { class: 'strows' },
       row('new', 'جديد', () => go(() => newProjectDialog(app))),
@@ -88,8 +104,10 @@ export function renderLayerStrip(app, host) {
   host.append(h('button', { type: 'button', class: 'lsadd', title: 'إضافة', 'aria-label': 'إضافة طبقة', onClick: (e) => addMenu(app, e.currentTarget) }, icon('plus', 20)));
   for (const o of objs) {
     const sel = app.selection.includes(o.id);
-    const card = h('div', { class: `lscard ${sel ? 'on' : ''} ${o.visible === false ? 'off' : ''}`, 'data-id': o.id, title: o.name || '' },
-      h('div', { class: 'lsthumb' }, h('img', { src: thumbOf(app, o), alt: '', draggable: false })),
+    // the frame tells the kind (4 Dec): text = square with an «A», pixels = round corners, vector = sharp corners
+    const kind = o.type === 'text' ? 'text' : o.type === 'image' ? 'raster' : 'vector';
+    const card = h('div', { class: `lscard k-${kind} ${sel ? 'on' : ''} ${o.visible === false ? 'off' : ''}`, 'data-id': o.id, 'data-kind': kind, title: o.name || '' },
+      h('div', { class: 'lsthumb' }, h('img', { src: thumbOf(app, o), alt: '', draggable: false }), kind === 'text' ? h('span', { class: 'lskind' }, 'A') : null),
       o.locked ? h('span', { class: 'lslock' }, icon('lock', 12)) : null);
     dragToReorder(app, host, card, o);
     host.append(card);
@@ -107,12 +125,22 @@ function popMenu(anchor, items) {
   setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
 }
 
-function addMenu(app, anchor) {
-  popMenu(anchor, [
-    ['tabText', 'نص', () => app.emit('newTextLayer')],
-    ['imagePlus', 'صورة', () => importGraphic(app)],
-    ['library', 'مكتبتي', () => openLibrary(app)],
-  ]);
+/** «+» (4 Dec): icons only — text, file, studio (the phone's gallery: the latest photos), my library. */
+export function addMenu(app, anchor) {
+  document.querySelector('.popmenu')?.remove();
+  const go = (fn) => () => { m.remove(); fn(); };
+  const pick = (accept) => async () => { const f = await pickFile(accept, { multiple: true }); if (f.length) importGraphic(app, f); };
+  const item = (ic, label, run) => h('button', { type: 'button', class: 'btn', title: label, 'aria-label': label, 'data-add': ic, onClick: go(run) }, icon(ic, 20));
+  const m = h('div', { class: 'popmenu addmenu', role: 'menu' },
+    item('tabText', 'نص', () => app.emit('newTextLayer')),
+    item('folder', 'ملف', pick('.svg,.png,.jpg,.jpeg,.webp,.gif')),
+    item('studio', 'استوديو', pick('image/*')),
+    item('library', 'مكتبتي', () => openLibrary(app)));
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect(), mr = m.getBoundingClientRect();
+  m.style.left = `${Math.max(6, Math.min(r.left + r.width / 2 - mr.width / 2, innerWidth - mr.width - 6))}px`;
+  m.style.top = `${Math.max(6, r.top - mr.height - 6)}px`;
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } }, true), 0);
 }
 
 function layerMenu(app, o, anchor) {
@@ -258,6 +286,7 @@ export function enterIsolation(app, it) {
   Iso.active = {
     label: it.label, item: it, sections: it.iso === null ? null : [], snap: app.lastSnap, sel: app.selection.slice(),
     undoLen: app.undoStack.length, prevTool: app.tool,
+    ids: new Set(app.doc.objects.map((o) => o.id)), // layers made inside the page are not ghosted
   };
   app.iso = Iso.active;
   document.body.classList.add('isolate');
@@ -270,9 +299,9 @@ export function enterIsolation(app, it) {
   return true;
 }
 
-export function applyIsolation(app) {
+export async function applyIsolation(app) {
   const a = Iso.active; if (!a) return;
-  if (app.pending) app.applyPreview();
+  if (app.pending) await app.applyPreview();
   // squash every step taken inside the page into one history step
   const steps = app.undoStack.length - a.undoLen;
   if (steps > 1) app.undoStack.splice(a.undoLen + 1, steps - 1);

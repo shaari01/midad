@@ -92,6 +92,9 @@ export const SelectTool = {
       return;
     }
     const hit = cv.hitObject(ev.e, ev.x, ev.y);
+    // a command waiting for a second layer («تطويع»: tap the shape)
+    const pick = app.toolState.pickObj;
+    if (pick && hit && !app.selection.includes(hit.id)) { app.toolState.pickObj = null; pick(hit); return; }
     if (hit) {
       if (ev.shift || ev.ctrl) {
         app.select(app.selection.includes(hit.id) ? app.selection.filter((i) => i !== hit.id) : [...app.selection, hit.id]);

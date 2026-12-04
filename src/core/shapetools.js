@@ -49,6 +49,48 @@ export function chordFn(shapeD) {
   return { chord, box: { x: b.x, y: b.y, w: b.width, h: b.height }, closed: cont.length > 0 };
 }
 
+/** Vertical extent [y0, y1] of a shape at x (the top and bottom outline). */
+export function columnFn(shapeD) {
+  const b = toItem(shapeD).bounds;
+  const cont = sampleContours(shapeD, Math.max(b.width, b.height) / 500 || 1);
+  const edges = [];
+  for (const { pts, closed } of cont) for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) edges.push([pts[i], pts[(i + 1) % pts.length]]);
+  const at = (x) => {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const [p, q] of edges) {
+      if ((p[0] - x) * (q[0] - x) > 0 || p[0] === q[0]) continue;
+      const y = p[1] + (x - p[0]) * (q[1] - p[1]) / (q[0] - p[0]);
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return y0 <= y1 ? [y0, y1] : null;
+  };
+  // sample the columns once, fill gaps from the neighbours
+  const N = 400, cols = [];
+  for (let i = 0; i <= N; i++) cols.push(at(b.x + (b.width * Math.min(0.999, Math.max(0.001, i / N)))));
+  for (let i = 0; i <= N; i++) if (!cols[i]) { let k = 1; while (k <= N && !cols[i - k] && !cols[i + k]) k++; cols[i] = cols[i - k] || cols[i + k] || [b.y, b.y + b.height]; }
+  const col = (x) => {
+    const t = Math.max(0, Math.min(N, ((x - b.x) / (b.width || 1)) * N));
+    const i = Math.min(N - 1, Math.floor(t)), f = t - i;
+    const a = cols[i], c = cols[i + 1];
+    return [a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f];
+  };
+  return { col, box: { x: b.x, y: b.y, w: b.width, h: b.height } };
+}
+
+/** «تطويع» (4 Dec): the text takes the silhouette of the shape: each column
+ *  of the text is stretched between the shape's top and bottom at that x. */
+export function fitShapeD(d, shapeD) {
+  const { col, box: sb } = columnFn(shapeD);
+  const tb = toItem(d).bounds;
+  const step = Math.max(tb.width, tb.height) / 400 || 1;
+  return mapD(d, ([x, y]) => {
+    const u = (x - tb.x) / (tb.width || 1), v = (y - tb.y) / (tb.height || 1);
+    const xx = sb.x + u * sb.w;
+    const [y0, y1] = col(xx);
+    return [xx, y0 + v * (y1 - y0)];
+  }, step, true);
+}
+
 /** Bend a path (world coords) so its box fills the shape. */
 export function envelopeD(d, shapeD) {
   const { chord, box: sb } = chordFn(shapeD);

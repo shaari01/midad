@@ -152,7 +152,7 @@ function buildUI() {
     const cur = CATS.some((c) => c.id === app.settings.cat) ? app.settings.cat : 'text';
     catbar.innerHTML = '';
     for (const c of CATS) {
-      const b = btn(c.icon, c.label, () => { app.settings.cat = c.id; app.saveSettings?.(); renderToolbars(); }, { active: cur === c.id, title: c.label, class: 'cat', iconOnly: true });
+      const b = btn(c.icon, c.label, () => { import('./ui/fontpicker.js').then((m) => m.closeFontStrip()); app.settings.cat = c.id; app.saveSettings?.(); renderToolbars(); }, { active: cur === c.id, title: c.label, class: 'cat', iconOnly: true });
       b.dataset.cat = c.id;
       catbar.append(b);
     }

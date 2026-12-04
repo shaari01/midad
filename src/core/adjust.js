@@ -19,7 +19,7 @@ export function hasAdjust(a) {
 }
 
 /** SVG <filter> for the adjustments, or '' when nothing is changed. */
-export function adjustFilter(id, a) {
+export function adjustFilter(id, a, pad = false) {
   if (!hasAdjust(a)) return '';
   const parts = [];
   let inp = 'SourceGraphic';
@@ -53,5 +53,6 @@ export function adjustFilter(id, a) {
     parts.push(`<feComposite in="${src}" in2="cb" operator="arithmetic" k1="0" k2="${r(1 + cl)}" k3="${r(-cl)}" k4="0" result="cl"/>`);
     inp = 'cl';
   }
-  return `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">${parts.join('')}</filter>`;
+  const box = pad ? 'x="-30%" y="-30%" width="160%" height="160%"' : 'x="0" y="0" width="1" height="1"';
+  return `<filter id="${id}" ${box} color-interpolation-filters="sRGB">${parts.join('')}</filter>`;
 }

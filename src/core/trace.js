@@ -19,6 +19,7 @@ export function hasTransparency(data) {
 export function makeMask(data, w, h, { mode = 'auto', threshold = 128, invert = false } = {}) {
   const m = new Uint8Array(w * h);
   const useAlpha = mode === 'alpha' || (mode === 'auto' && hasTransparency(data));
+  if (!useAlpha && (mode === 'auto' || mode === 'bg')) return bgMask(data, w, h, invert);
   for (let i = 0, j = 0; j < m.length; i += 4, j++) {
     const a = data[i + 3];
     let on;
@@ -31,6 +32,46 @@ export function makeMask(data, w, h, { mode = 'auto', threshold = 128, invert = 
     }
     m[j] = (invert ? !on : on) ? 1 : 0;
   }
+  return m;
+}
+
+/**
+ * Automatic background removal (4 Dec): the background colour is read from the
+ * picture's border, every pixel's distance from it is measured, and Otsu's
+ * method splits "shape" from "background". No settings needed.
+ */
+export function bgMask(data, w, h, invert = false) {
+  const R = [], G = [], B = [];
+  const push = (x, y) => { const i = (y * w + x) * 4; const k = data[i + 3] / 255; R.push(data[i] * k + 255 * (1 - k)); G.push(data[i + 1] * k + 255 * (1 - k)); B.push(data[i + 2] * k + 255 * (1 - k)); };
+  const sx = Math.max(1, Math.floor(w / 200)), sy = Math.max(1, Math.floor(h / 200));
+  for (let x = 0; x < w; x += sx) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y += sy) { push(0, y); push(w - 1, y); }
+  const med = (a) => { const b = a.slice().sort((p, q) => p - q); return b[b.length >> 1]; };
+  const bg = [med(R), med(G), med(B)];
+  const n = w * h;
+  const dist = new Float32Array(n);
+  const hist = new Float64Array(256);
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    const k = data[i + 3] / 255;
+    const r = data[i] * k + 255 * (1 - k) - bg[0], g = data[i + 1] * k + 255 * (1 - k) - bg[1], b = data[i + 2] * k + 255 * (1 - k) - bg[2];
+    // weighted RGB distance (close to perceived difference), 0..255
+    const d = Math.min(255, Math.sqrt(0.3 * r * r + 0.59 * g * g + 0.11 * b * b));
+    dist[j] = d; hist[d | 0]++;
+  }
+  // Otsu threshold on the distances
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sB = 0, wB = 0, best = 0, th = 40;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue;
+    const wF = n - wB; if (!wF) break;
+    sB += t * hist[t];
+    const mB = sB / wB, mF = (sum - sB) / wF;
+    const v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; th = t; }
+  }
+  th = Math.max(18, th);
+  const m = new Uint8Array(n);
+  for (let j = 0; j < n; j++) m[j] = (dist[j] > th) !== invert ? 1 : 0;
   return m;
 }
 
@@ -156,6 +197,7 @@ function fitLoop(q, tol) {
 
 /** Full pipeline from RGBA pixels to path data in pixel units. */
 export function traceImageData(data, w, h, { mode = 'auto', threshold = 128, invert = false, despeckle: sp = 4, smooth = 1 } = {}) {
+  if (sp === 'auto') sp = Math.max(4, Math.round(w * h * 0.0004));
   const mask = despeckle(makeMask(data, w, h, { mode, threshold, invert }), w, h, sp);
   const loops = traceLoops(mask, w, h);
   const parts = [];

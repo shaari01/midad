@@ -1,5 +1,5 @@
 // Font picker: shows the selected word rendered in every font.
-import { h, btn, openSheet, closeSheet, toast, pickFile } from './dom.js';
+import { h, btn, icon, openSheet, closeSheet, toast, pickFile } from './dom.js';
 import { listFonts, ensureFont, registerUserFont, removeUserFont, readFontName, SOFT_FONTS, setSoftChoice } from '../core/fonts.js';
 import { layoutText, layoutToD } from '../core/shaper.js';
 import { Store } from '../core/store.js';
@@ -108,4 +108,58 @@ export async function importFont(app, done) {
     }
   }
   done?.();
+}
+
+/**
+ * Font strip (Ali 4 Dec): small previews of the current text in each font, in
+ * one horizontal row where the layer strip is, the workspace stays visible.
+ * No names, no boxes. A tap applies the font at once (one undo step each).
+ */
+export function openFontStrip(app, target) {
+  closeFontStrip();
+  if (!target) return;
+  const sample = (target.text || target.sourceText || 'خط').split('\n')[0].slice(0, 14) || 'خط';
+  const row = h('div', { class: 'fsrow' });
+  const strip = h('div', { class: 'fontstrip', role: 'listbox' },
+    h('button', { type: 'button', class: 'btn ghost fsdone', title: 'تم', 'aria-label': 'تم', onClick: closeFontStrip }, icon('check', 20)),
+    row,
+    h('button', { type: 'button', class: 'btn ghost', title: 'إضافة', 'aria-label': 'إضافة خط', onClick: () => importFont(app, fill) }, icon('plus', 20)),
+    h('button', { type: 'button', class: 'btn ghost', title: 'لينة', 'aria-label': 'الخطوط اللينة', onClick: () => openSoftChooser(app, fill) }, icon('settings2', 20)));
+  const ls = document.querySelector('.layerstrip');
+  const visible = ls && ls.offsetParent && ls.getBoundingClientRect().height > 20;
+  if (visible) { strip.style.height = ls.getBoundingClientRect().height + 'px'; ls.classList.add('hasfonts'); ls.after(strip); } else { strip.classList.add('floating'); document.body.append(strip); }
+  function fill() {
+    row.innerHTML = '';
+    for (const f of listFonts()) {
+      const b = h('button', { type: 'button', class: 'fsitem' + (target.fontId === f.id ? ' on' : ''), title: f.name, 'aria-label': f.name, 'data-font': f.id }, h('span', { class: 'spin' }));
+      b.addEventListener('click', async () => {
+        await ensureFont(f.id);
+        if (target.type === 'text') keepAnchor(target, () => { target.fontId = f.id; }); else target.fontId = f.id;
+        app.lastTextProps = { ...(app.lastTextProps || {}), fontId: f.id };
+        app.emit('fontChanged', target);
+        app.commit('تبديل الخط');
+        app.render({ panels: true });
+        row.querySelectorAll('.fsitem').forEach((x) => x.classList.toggle('on', x === b));
+      });
+      if (f.user) b.addEventListener('contextmenu', async (e) => { e.preventDefault(); if (await confirmDel(f.name)) { await Store.deleteFont(f.id); removeUserFont(f.id); fill(); } });
+      row.append(b);
+      ensureFont(f.id).then((fh) => { b.innerHTML = previewSVG(fh, sample, 48); }).catch(() => { b.remove(); });
+    }
+    setTimeout(() => row.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }), 60);
+  }
+  fill();
+  // the strip goes away when the selection changes or another tab is chosen
+  const off = app.on?.('selection', () => { if (app.one !== target) closeFontStrip(); });
+  strip._off = off;
+}
+export function closeFontStrip() {
+  const s = document.querySelector('.fontstrip');
+  if (!s) return;
+  if (typeof s._off === 'function') s._off();
+  s.remove();
+  document.querySelector('.layerstrip')?.classList.remove('hasfonts');
+}
+async function confirmDel(name) {
+  const { confirmSheet } = await import('./shell.js');
+  return confirmSheet(`حذف «${name}»؟`, 'حذف', 'إلغاء');
 }

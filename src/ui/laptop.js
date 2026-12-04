@@ -69,6 +69,10 @@ export function menuBar(app, extra) {
       { label: 'حفظ', icon: 'save', key: 'Ctrl+S', run: () => app.saveNow().then(() => toast('حُفظ')) },
       { label: 'حفظ باسم', icon: 'export', key: 'Ctrl+Shift+S', run: () => saveAsDialog(app) },
       { sep: true },
+      // inserting (4 Dec): the same three sources as the «+» of the layers
+      { label: 'إدراج ملف', icon: 'folder', run: () => import('./dom.js').then(async (d) => { const f = await d.pickFile('.svg,.png,.jpg,.jpeg,.webp,.gif', { multiple: true }); if (f.length) (await import('./menus.js')).importGraphic(app, f); }) },
+      { label: 'مكتبتي', icon: 'library', run: () => import('./library.js').then((m) => m.openLibrary(app)) },
+      { sep: true },
       { label: 'إعدادات', icon: 'settings', run: () => openSettings(app) },
     ]],
     ['تحرير', () => [

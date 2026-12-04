@@ -169,19 +169,24 @@ export function renderObject(o, opts = {}) {
     const flt = adjustFilter(fid, o.adjust);
     return `<g${dataId}${idAttr}${t} opacity="${o.opacity ?? 1}">${flt ? `<defs>${flt}</defs>` : ''}<image href="${esc(o.src)}" width="${num(o.w)}" height="${num(o.h)}" preserveAspectRatio="none"${flt ? ` filter="url(#${fid})"` : ''}/></g>`;
   }
+  // «ضبط» (4 Dec): the adjustments and the opacity work on every kind of layer
+  const afid = `adj-${safeId('', o.id)}`;
+  const aflt = adjustFilter(afid, o.adjust, true);
+  const wrap = (inner) => (aflt ? `<defs>${aflt}</defs><g filter="url(#${afid})">${inner}</g>` : inner);
+  const gop = o.opacity != null && o.opacity !== 1 ? ` opacity="${o.opacity}"` : '';
   if (o.type === 'group') {
-    return `<g${dataId}${idAttr}${t}>${o.children.map((c) => renderObject(c, { ...opts, nested: true })).join('')}</g>`;
+    return `<g${dataId}${idAttr}${t}${gop}>${wrap(o.children.map((c) => renderObject(c, { ...opts, nested: true })).join(''))}</g>`;
   }
   if (extraRenderers[o.type] && !opts.geometryOnly) {
     const r = extraRenderers[o.type](o, opts);
-    if (r != null) return `<g${dataId}${idAttr}${t}>${r}</g>`;
+    if (r != null) return `<g${dataId}${idAttr}${t}${gop}>${wrap(r)}</g>`;
   }
   const d = localD(o);
   if (!d) return `<g${dataId}${t}></g>`;
   const st = o.style || {};
   const { defs, body } = renderStyled(o.id, d, st, opts);
-  const op = st.opacity != null && st.opacity !== 1 ? ` opacity="${st.opacity}"` : '';
-  return `<g${dataId}${idAttr}${t}${op}><defs>${defs}</defs>${body}</g>`;
+  const op = st.opacity != null && st.opacity !== 1 ? ` opacity="${st.opacity}"` : gop;
+  return `<g${dataId}${idAttr}${t}${op}><defs>${defs}</defs>${wrap(body)}</g>`;
 }
 
 function safeId(name, id) {

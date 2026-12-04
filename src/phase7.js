@@ -7,11 +7,13 @@
 //  - perspective grid with one, two or three vanishing points (in canvas.js)
 // Everything that changes a shape is previewed first (✓ / ✕).
 import { registerTool } from './tools/index.js';
+import { XformTool, installXform } from './tools/xform.js';
+import { PerspTool } from './tools/perspvp.js';
 import { registerSection, section } from './ui/panels.js';
 import { h, btn, slider, toast } from './ui/dom.js';
 import { P, toItem, itemD, worldD, worldBounds, unionBounds } from './core/geometry.js';
 import { sampleContours } from './core/warp.js';
-import { roughenD, chordFn, envelopeD, distortPoints, DISTORT_MODES, polyD } from './core/shapetools.js';
+import { roughenD, chordFn, envelopeD, fitShapeD, distortPoints, DISTORT_MODES, polyD } from './core/shapetools.js';
 import { transformD } from './core/svgpath.js';
 import { pathObject, groupObject, clone, translate, mul, uid, I } from './core/model.js';
 
@@ -176,6 +178,36 @@ function installInsideShape(app) {
   });
 }
 
+/* ============================ «تطويع» ============================ */
+/** Fit a text (or any layer) into a shape's silhouette, shown as a preview. */
+export function fitIntoShape(app, t, sh) {
+  if (!t || !sh || t.id === sh.id) return toast('الشكل');
+  let d;
+  try { d = fitShapeD(worldD(t), worldD(sh)); } catch (e) { console.error(e); }
+  if (!d) return toast('تعذّر', 'error');
+  const p = pathObject(d, { name: (t.name || 'نص') + ' (مطوّع)', style: clone(t.style || {}), live: app.settings.keepLive !== false ? clone(t) : null });
+  const i = app.doc.objects.findIndex((o) => o.id === t.id);
+  if (i < 0) return;
+  app.doc.objects.splice(i, 1, p);
+  sh.visible = false; // the shape is used up: hidden, still in the layers
+  app.selection = [p.id];
+  app.preview('تطويع', { kind: 'fit' });
+  app.render({ panels: true });
+}
+
+/** «تطويع» button: two layers chosen → fit now; one → the next tap picks the shape. */
+export function fitCommand(app) {
+  const sel = app.selected;
+  if (sel.length === 2) {
+    const t = sel.find((o) => o.type === 'text') || sel[1];
+    return fitIntoShape(app, t, sel.find((o) => o !== t));
+  }
+  const t = app.one;
+  if (!t) return toast('اختر نصًّا');
+  app.toolState.pickObj = (hit) => fitIntoShape(app, app.findDeep(t.id), hit);
+  toast('الشكل');
+}
+
 /* ============================ envelope ============================ */
 function installEnvelope(app) {
   registerSection((app, objs) => {
@@ -270,6 +302,9 @@ export const DistortTool = {
 
 function installDistort(app) {
   registerTool(DistortTool, null);
+  registerTool(XformTool, null);
+  registerTool(PerspTool, null);
+  installXform(app);
   registerSection((app, objs) => {
     if (app.tool !== 'distort') return null;
     const s = app.settings;

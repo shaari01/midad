@@ -1,12 +1,46 @@
 // Generated from the icon map: explicit imports keep the bundle small.
-import { MousePointer2, Type, Hand, Undo2, Redo2, Menu, Layers, SlidersHorizontal, Download, Upload, Save, FolderOpen, FilePlus, Trash2, Copy, Eye, EyeOff, Lock, LockOpen, GripVertical, Shapes, Spline, SquaresUnite, SquaresSubtract, SquaresIntersect, SquaresExclude, Grid2x2, WandSparkles, Blend, PenTool, Brush, Eraser, Grid3x3, Smartphone, Laptop, ZoomIn, ZoomOut, Maximize, FlipHorizontal2, FlipVertical2, RotateCw, BringToFront, SendToBack, ArrowUp, ArrowDown, Ruler, Magnet, Image, Palette, Sparkles, MoveHorizontal, Ungroup, Send, X, Check, Plus, Minus, Ellipsis, Slice, Circle, Waves, Settings, Info, History, CaseSensitive, AlignHorizontalJustifyEnd, AlignHorizontalJustifyCenter, AlignHorizontalJustifyStart, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, AlignRight, AlignCenter, AlignLeft, Group, FlipHorizontal, SeparatorVertical, Share2, MonitorDown, CircleHelp, MoveVertical, Replace, Dot, SquareDot, Repeat, Square, PaintBucket, Triangle, CirclePlus, CircleMinus, House, Wrench, PenLine, PencilLine, Paintbrush, Scissors, Settings2, Clipboard, ClipboardPaste, CopyPlus, ScanLine, ImageUp, Route, TextCursorInput, Languages, SunMoon, Sun, Moon, LogOut, SaveAll, FileInput, FileOutput, Combine, Unlink, Merge, Slash, LineSquiggle, Superscript, LetterText, Box, Keyboard, ChartSpline, ChevronRight, ChevronLeft, Scaling, MousePointerClick, LayoutGrid, SquareDashed, TypeOutline, Waypoints, Focus, LibraryBig, Sticker, Pencil, File as FileIcon, EllipsisVertical, Search, AlignStartVertical, AlignEndVertical, AlignCenterVertical, AlignStartHorizontal, AlignEndHorizontal, AlignCenterHorizontal, PanelLeft, PenLine as PenOnly, Activity, Tornado, SquareDashedText, Film, BookOpen, Italic, Split, Move3d, Rainbow, Space, ALargeSmall, Baseline, VectorSquare, SunMedium, Feather, CircleDot, StretchHorizontal, Eclipse, Columns3, Disc, SwatchBook, Frame, Layers2, Proportions, Droplet, SeparatorHorizontal, Hash, Pipette, Play, UnfoldHorizontal, WholeWord, Rows3, BetweenHorizontalStart, Diameter, AlignJustify, ArrowLeftRight, ImagePlus, SquareSplitHorizontal, Contrast, Sun as SunIcon, Thermometer, Droplets, Focus as FocusIcon, Aperture, CloudSun, MoonStar, Triangle as Tri, SquareStack, SunDim, Cuboid, Target, Ban } from 'lucide-static';
+import { MousePointer2, Type, Hand, Undo2, Redo2, Menu, Layers, SlidersHorizontal, Download, Upload, Save, FolderOpen, FilePlus, Trash2, Copy, Eye, EyeOff, Lock, LockOpen, GripVertical, Shapes, Spline, SquaresUnite, SquaresSubtract, SquaresIntersect, SquaresExclude, Grid2x2, WandSparkles, Blend, PenTool, Brush, Eraser, Grid3x3, Smartphone, Laptop, ZoomIn, ZoomOut, Maximize, FlipHorizontal2, FlipVertical2, RotateCw, BringToFront, SendToBack, ArrowUp, ArrowDown, Ruler, Magnet, Image, Palette, Sparkles, MoveHorizontal, Ungroup, Send, X, Check, Plus, Minus, Ellipsis, Slice, Circle, Waves, Settings, Info, History, CaseSensitive, AlignHorizontalJustifyEnd, AlignHorizontalJustifyCenter, AlignHorizontalJustifyStart, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, AlignRight, AlignCenter, AlignLeft, Group, FlipHorizontal, SeparatorVertical, Share2, MonitorDown, CircleHelp, MoveVertical, Replace, Dot, SquareDot, Repeat, Square, PaintBucket, Triangle, CirclePlus, CircleMinus, House, Wrench, PenLine, PencilLine, Paintbrush, Scissors, Settings2, Clipboard, ClipboardPaste, CopyPlus, ScanLine, ImageUp, Route, TextCursorInput, Languages, SunMoon, Sun, Moon, LogOut, SaveAll, FileInput, FileOutput, Combine, Unlink, Merge, Slash, LineSquiggle, Superscript, LetterText, Box, Keyboard, ChartSpline, ChevronRight, ChevronLeft, Scaling, MousePointerClick, LayoutGrid, SquareDashed, TypeOutline, Waypoints, Focus, LibraryBig, Sticker, Pencil, File as FileIcon, EllipsisVertical, Search, AlignStartVertical, AlignEndVertical, AlignCenterVertical, AlignStartHorizontal, AlignEndHorizontal, AlignCenterHorizontal, PanelLeft, PenLine as PenOnly, Activity, Tornado, SquareDashedText, Film, BookOpen, Italic, Split, Move3d, Rainbow, Space, ALargeSmall, Baseline, VectorSquare, SunMedium, Feather, CircleDot, StretchHorizontal, Eclipse, Columns3, Disc, SwatchBook, Frame, Layers2, Proportions, Droplet, SeparatorHorizontal, Hash, Pipette, Play, UnfoldHorizontal, WholeWord, Rows3, BetweenHorizontalStart, Diameter, AlignJustify, ArrowLeftRight, ImagePlus, SquareSplitHorizontal, Contrast, Sun as SunIcon, Thermometer, Droplets, Focus as FocusIcon, Aperture, CloudSun, MoonStar, Triangle as Tri, SquareStack, SunDim, Cuboid, Target, Ban, Pin, RotateCcw, PersonStanding, Grip, Images, Folder, PaintbrushVertical, Shell } from 'lucide-static';
+
+
+// hand-drawn icons in the Lucide style (24 grid, 2px stroke) for tools Lucide has no picture for
+const sv = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const dots = (pts) => pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="currentColor"/>`).join('');
+export const CUSTOM = {
+  xfDistort: sv('<path d="M4 6 L19 3 L21 20 L6 17 Z"/>' + dots([[4, 6], [19, 3], [21, 20], [6, 17]])),
+  xfPersp: sv('<path d="M8 5 H16 L21 19 H3 Z"/>' + dots([[8, 5], [16, 5], [21, 19], [3, 19]])),
+  xfWarp: sv('<path d="M3 5 Q12 1 21 5 M3 12 Q12 8 21 12 M3 19 Q12 15 21 19 M3 5 V19 M21 5 V19 M12 3 V17"/>'),
+  xfMesh: sv('<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M9 3 V21 M15 3 V21 M3 9 H21 M3 15 H21"/>'),
+  xfPWarp: sv('<path d="M3 7 L12 4 L21 7 V17 L12 20 L3 17 Z M12 4 V20"/>'),
+  xfRot180: sv('<path d="M4 12 a8 8 0 1 1 8 8"/><path d="M4 7 v5 h5"/><text x="12" y="15" font-size="7" font-family="sans-serif" stroke="none" fill="currentColor" text-anchor="middle">180</text>'),
+  strokeIn: sv('<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="2 2"/><rect x="7" y="7" width="10" height="10" stroke-width="3"/>'),
+  strokeMid: sv('<rect x="5" y="5" width="14" height="14" stroke-width="3.5"/>'),
+  strokeOut: sv('<rect x="7" y="7" width="10" height="10" rx="1" stroke-dasharray="2 2"/><rect x="3" y="3" width="18" height="18" stroke-width="3"/>'),
+  fitShape: sv('<path d="M8 4 h8 M9 4 q-5 6 -4 12 q1 4 7 4 q6 0 7 -4 q1 -6 -4 -12 M19 10 q3 1 2 5"/><path d="M8 11 h8 M8 15 h8" stroke-width="1.5"/>'),
+  w_arc: sv('<path d="M3 15 Q12 3 21 15 M3 21 Q12 9 21 21"/>'),
+  w_wave: sv('<path d="M3 9 q4.5 -5 9 0 t9 0 M3 17 q4.5 -5 9 0 t9 0"/>'),
+  w_bulge: sv('<path d="M3 8 Q12 1 21 8 M3 16 Q12 23 21 16 M3 8 V16 M21 8 V16"/>'),
+  w_rise: sv('<path d="M3 12 L21 4 M3 20 L21 12 M3 12 V20 M21 4 V12"/>'),
+  w_circle: sv('<circle cx="12" cy="12" r="9"/><path d="M5 9 H19 M5 15 H19"/>'),
+  w_ring: sv('<path d="M4 16 A8 8 0 0 1 20 16 M8 16 A4 4 0 0 1 16 16"/>'),
+  w_square: sv('<rect x="4" y="4" width="16" height="16"/><path d="M4 12 H20"/>'),
+  w_mesh: sv('<path d="M3 5 Q12 9 21 5 M3 19 Q12 15 21 19 M3 5 Q7 12 3 19 M21 5 Q17 12 21 19 M12 7 V17"/>'),
+  pixels: sv(dots([[6, 6], [12, 6], [18, 6], [6, 12], [12, 12], [18, 12], [6, 18], [12, 18], [18, 18]]).replace(/r="1.6"/g, 'r="2.2"')),
+};
 
 export const ICONS = {
+  ...CUSTOM,
+  xfRot90: RotateCw,
+  xfRotM90: RotateCcw,
+  xfPuppet: PersonStanding,
+  studio: Images,
+  folder: Folder,
+  fillTool: PaintbrushVertical,
   fxShadow: SquareStack,
   fxGlow: SunDim,
   fxExtrude: Cuboid,
   fxContour: Target,
   ban: Ban,
+  pin: Pin,
   select: MousePointer2,
   text: Type,
   pan: Hand,

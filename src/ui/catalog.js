@@ -15,10 +15,15 @@ import { toast, h, slider, colorInput } from './dom.js';
 import { keepAnchor } from '../tools/text.js';
 import { clone } from '../core/model.js';
 import { ADJUST } from '../core/adjust.js';
+import { WARP_MODES } from '../core/warp.js';
+import { simplifyStroke } from '../core/handwriting.js';
+import { XF_KINDS, setXfKind } from '../tools/xform.js';
+import { warpBake } from '../tools/phase5-tools.js';
+import { colourPage, gradientPage, patternPage, strokePage } from './fillpanel.js';
 
 export const CATS = [
   { id: 'text', icon: 'tabText', label: 'نص' },
-  { id: 'media', icon: 'tabMedia', label: 'صورة وشكل' },
+  { id: 'media', icon: 'tabMedia', label: 'شكل' },
   { id: 'look', icon: 'tabLook', label: 'مظهر' },
   { id: 'page', icon: 'tabPage', label: 'صفحة' },
 ];
@@ -78,37 +83,41 @@ function fxCmd(key, icon, label, prop, min, max, def) {
   };
 }
 
+
+const WARP_LABEL = { arc: 'قوس', wave: 'موجة', bulge: 'انتفاخ', rise: 'ميل', circle: 'دائرة', ring: 'حلقة', square: 'مربع', mesh: 'شبكة' };
+/** the envelope preview lives in the warp tool; ✓ bakes it (app.preview) */
+function warpPending(a) {
+  if (a.pending?.kind === 'warp') { a.render(); return; }
+  a.preview('تشويه', { kind: 'warp', onApply: () => warpBake(a) });
+  a.render();
+}
+function setWarp(a, k) {
+  a.settings.warpMode = k; a.saveSettings?.();
+  if (a.toolState.warp) { a.toolState.warp.mode = k; if (k === 'ring' && Math.abs(a.toolState.warp.amount) < 0.1) a.toolState.warp.amount = 0.5; }
+  warpPending(a);
+  window.midad?.canvas?.draw();
+}
+const opOf = (o) => (o ? (o.type === 'image' || o.type === 'group' ? o.opacity ?? 1 : o.style?.opacity ?? o.opacity ?? 1) : 1);
+const setOp = (o, v) => { if (o.type === 'image' || o.type === 'group' || !o.style) o.opacity = v; else o.style.opacity = v; };
+const adjCmd = ([k, label, ic, min, max]) => ({ icon: ic, label, slider: { min, max, get: (a) => (a.one || a.selected[0])?.adjust?.[k] ?? 0, set: (a, v) => a.selected.forEach((o) => { o.adjust = { ...(o.adjust || {}), [k]: v }; }) } });
+/** strokes drawn in this page (or chosen) that «تنعيم» works on */
+const penTargets = (a) => a.doc.objects.filter((o) => o.penRaw && (a.selection.includes(o.id) || (a.iso?.ids && !a.iso.ids.has(o.id))));
+function smoothStrokes(a, k) {
+  a.settings.penSimplify = k; a.saveSettings?.();
+  penTargets(a).forEach((o) => { try { o.d = simplifyStroke(o.penRaw, o.penW || 14, k); } catch { /* keep */ } });
+}
+
 export function catItems(app, cat) {
   switch (cat) {
     case 'text': return [
       { id: 'write', tool: 'text', icon: 'write', label: 'كتابة', name: 'كتابة', hint: 'نص جديد، أو تعديل النص المحدد', key: 'T',
         cmds: [
           { icon: 'plus', label: 'جديد', run: (a) => a.emit('newTextLayer') },
-          { icon: 'textCursor', label: 'تعديل', sec: ['النص'], need: 'text' },
+          { icon: 'textCursor', label: 'تعديل', need: 'text', run: (a) => { if (T(a)) a.emit('editText'); } },
         ] },
-      { id: 'tashkeel', icon: 'superscript', label: 'تشكيل', name: 'تشكيل', hint: 'إضافة الحركات أو حذفها', need: 'text',
-        cmds: [
-          { icon: 'plus', label: 'إضافة', sec: ['النص'], run: () => setTimeout(() => document.querySelector('#props .psec:not([hidden]) .btn')?.click(), 50) },
-          { icon: 'minus', label: 'حذف', run: (a) => { const o = T(a); if (!o) return; keepAnchor(o, () => { o.text = o.text.replace(MARKS, ''); }); a.commit('حذف الحركات'); a.render({ panels: true }); } },
-        ] },
-      { id: 'font', icon: 'font', label: 'خط', name: 'الخط', hint: 'الخطوط المعتمدة وخطوطك', need: 'text', direct: (a) => D.openFontPicker(a, a.one) },
-      { id: 'tsize', icon: 'textSize', label: 'حجم', name: 'حجم الخط', hint: 'حجم النص', need: 'text', ...tprop('textSize', 'حجم', 'size', 8, 1200) },
-      { id: 'tcolor', icon: 'textColor', label: 'لون', name: 'لون النص', hint: 'لون النص بمنزلق الألوان', need: 'text',
-        color: { get: (a) => solid(first(a)), set: setFillColor } },
-      { id: 'tstroke', icon: 'textStroke', label: 'حدود', name: 'حدود النص', hint: 'لون حد النص وسماكته', need: 'text',
-        cmds: [
-          { icon: 'pick', label: 'لون', color: { get: (a) => first(a)?.strokes?.[0]?.color || '#111111', set: (a, c) => S(a).forEach((o) => { stroke0(o.style).color = c; }) } },
-          { icon: 'strokeWidth', label: 'سماكة', slider: { min: 0, max: 80, step: 0.5, get: (a) => first(a)?.strokes?.[0]?.width ?? 0, set: (a, v) => S(a).forEach((o) => { stroke0(o.style).width = v; }) } },
-        ] },
+      { id: 'font', icon: 'font', label: 'خط', name: 'الخط', hint: 'معاينة النص بكل خط في شريط أفقي، والمس الخط لتطبيقه', need: 'text', direct: (a) => D.openFontPicker(a, a.one) },
       { id: 'spacing', icon: 'spacing', label: 'تباعد', name: 'تباعد', hint: 'بين الحروف والكلمات والأسطر', need: 'text',
         cmds: [tprop('letters', 'حروف', 'letterSpacing', -200, 1000, 5), tprop('words', 'كلمات', 'wordSpacing', -300, 2000, 10), tprop('lines', 'أسطر', 'lineHeight', 0.6, 4, 0.05)] },
-      { id: 'talign', icon: 'textAlign', label: 'محاذاة', name: 'محاذاة النص', hint: 'يمين، وسط، يسار، ومع عبارة أخرى', need: 'text',
-        cmds: [
-          { icon: 'txtRight', label: 'يمين', run: textAlign('right') },
-          { icon: 'txtCenter', label: 'وسط', run: textAlign('center') },
-          { icon: 'txtLeft', label: 'يسار', run: textAlign('left') },
-          { icon: 'alignWith', label: 'مع', sec: ['محاذاة'] },
-        ] },
       { id: 'kashida', tool: 'kashida', icon: 'kashida', label: 'مداد', name: 'مداد (تطويل)', hint: 'تطويل بين حرفين بالسحب، أو تقصير', need: 'text', key: 'K',
         cmds: [
           { icon: 'stretchH', label: 'تطويل', tool: 'kashida' },
@@ -125,32 +134,31 @@ export function catItems(app, cat) {
       { id: 'textpath', tool: 'textpath', icon: 'route', label: 'مسار', name: 'نص على مسار', hint: 'دائرة، قوس، أو مسار ترسمه', need: 'text',
         cmds: [{ icon: 'route', label: 'مسار', sec: ['الكتابة على'] }] },
       { id: 'inside', icon: 'insideShape', label: 'احتواء', name: 'نص داخل شكل', hint: 'حدّد نصًّا وشكلًا فيُكتب النص داخله', need: 'two', sec: ['الكتابة داخل شكل'] },
-      { id: 'outline', icon: 'vector', label: 'تحويل', name: 'تحويل إلى شكل', hint: 'النص يصير شكلًا (فيكتور) وتنتقل أدواته إلى «صورة وشكل»', need: 'any',
-        direct: (a) => { if (!a.selection.length) return toast('اختر طبقة'); D.convertSelection(a); a.settings.cat = 'media'; a.saveSettings?.(); D.rerender?.(); } },
+      { id: 'envelope', tool: 'warp', icon: 'warp', label: 'تشويه', name: 'تشويه (Envelope)', hint: 'قوس، موجة، انتفاخ، ميل، دائرة، حلقة، مربع، شبكة حرة، والمقدار', key: 'W', need: 'any',
+        cmds: [
+          ...WARP_MODES.map(([k]) => ({ icon: 'w_' + k, label: WARP_LABEL[k], tool: 'warp', on: (a) => (a.settings.warpMode || 'arc') === k, run: (a) => setWarp(a, k) })),
+          { icon: 'strokeWidth', label: 'مقدار', slider: { min: -100, max: 100, get: (a) => Math.round((a.toolState.warp?.amount ?? a.settings.warpAmount ?? 0.5) * 100), set: (a, v) => { a.settings.warpAmount = v / 100; if (a.toolState.warp) a.toolState.warp.amount = v / 100; warpPending(a); } } },
+        ] },
+      { id: 'fit', icon: 'fitShape', label: 'تطويع', name: 'تطويع النص في شكل', hint: 'اختر النص ثم المس الشكل: يأخذ النص هيئة الشكل (مثل دلّة القهوة)', need: 'any',
+        direct: (a) => import('../phase7.js').then((m) => m.fitCommand(a)) },
     ];
     case 'media': return [
-      { id: 'image', icon: 'imagePlus', label: 'صورة', name: 'إضافة صورة', hint: 'من الجهاز (صورة أو SVG)، أو من مكتبتي، أو من برامجي، أو استبدال', menu: true,
+      { id: 'convert', icon: 'replace', label: 'تحويل', name: 'تحويل', hint: 'نقاط: الطبقة تصير صورة نقطية (الدقة، السطوع، التباين، الحدة، التشبع، الحرارة). مسار: النص يصير مسارًا، والصورة تُحذف خلفيتها تلقائيًا وتصير مسارات', need: 'any',
         cmds: [
-          { icon: 'device', label: 'جهاز', run: (a) => D.importGraphic(a) },
-          { icon: 'library', label: 'مكتبتي', run: (a) => D.openLibrary(a) },
-          { icon: 'fileInput', label: 'برامجي', run: (a) => D.importFromApps(a) },
-          { icon: 'replace', label: 'استبدال', run: (a) => D.replaceImage(a) },
+          { icon: 'pixels', label: 'نقاط', run: (a) => import('../convert.js').then((m) => m.toPixels(a)) },
+          { icon: 'vector', label: 'مسار', run: (a) => import('../convert.js').then((m) => m.toPaths(a, D.convertSelection)) },
+          { icon: 'scaling', label: 'دقة', slider: { min: 1, max: 8, get: (a) => a.one?.rasterRes ?? 2, set: (a, v) => { const o = a.one; if (o) o.rasterRes = v; }, done: (a) => { if (a.one?.rasterOf) import('../convert.js').then((m) => m.toPixels(a, a.one.rasterRes)); } } },
+          ...ADJUST.filter(([k]) => ['brightness', 'contrast', 'sharpness', 'saturation', 'warmth'].includes(k)).map(adjCmd),
         ] },
-      { id: 'sticker', icon: 'sticker', label: 'ملصق', name: 'ملصق', hint: 'ملصقاتك في «مكتبتي»: إضافة وحفظ وحذف', direct: (a) => D.openLibrary(a, 'stickers') },
-      { id: 'trace', icon: 'scan', label: 'فيكتور', name: 'تحويل إلى فيكتور', hint: 'تعقّب الصورة: حذف الخلفية، عدد الألوان، النعومة، تجاهل البقع', need: 'image', sec: ['تحويل الصورة إلى شكل'] },
-      { id: 'adjust', icon: 'adjust', label: 'ضبط', name: 'ضبط الصورة', hint: 'سطوع، تباين، وضوح، حدة، إضاءات، ظلال، تشبع، حرارة، أبيض وأسود', need: 'image',
+      { id: 'bezier', tool: 'bezier', icon: 'penTool', label: 'قلم', name: 'القلم (منحنيات بيزيه)', hint: 'نقاط حادة ومنحنية، وإغلاق الشكل', key: 'P' },
+      { id: 'pen', tool: 'pen', icon: 'brush', label: 'يدوي', name: 'كتابة يدوية', hint: 'قلم قصب، قلم مستدير، العرض، الزاوية، التنعيم، اللون', key: 'B',
         cmds: [
-          ...ADJUST.map(([k, label, ic, min, max]) => ({ icon: ic, label, slider: { min, max, get: (a) => a.one?.adjust?.[k] ?? 0, set: (a, v) => { const o = a.one; if (o?.type !== 'image') return; o.adjust = { ...(o.adjust || {}), [k]: v }; } } })),
-          { icon: 'bw', label: 'أبيض', run: (a) => { const o = a.one; if (o?.type !== 'image') return; o.adjust = { ...(o.adjust || {}), bw: !o.adjust?.bw }; a.commit('أبيض وأسود'); a.render(); } },
-          { icon: 'restore', label: 'أصل', run: (a) => { const o = a.one; if (o?.type !== 'image') return; o.adjust = null; a.commit('إعادة الضبط'); a.render(); } },
-        ] },
-      { id: 'bezier', tool: 'bezier', icon: 'penTool', label: 'مرسمة', name: 'المرسمة (قلم المنحنيات)', hint: 'نقاط حادة ومنحنية، وإغلاق الشكل', key: 'P', sec: ['المرسمة'] },
-      { id: 'pen', tool: 'pen', icon: 'brush', label: 'يدوي', name: 'كتابة يدوية', hint: 'قلم قصب، قلم مستدير، تنعيم الخط', key: 'B',
-        cmds: [
-          { icon: 'nib', label: 'قصب', run: (a) => setting(a, 'penType', 'qalam') },
-          { icon: 'round', label: 'مستدير', run: (a) => setting(a, 'penType', 'round') },
+          { icon: 'nib', label: 'قصب', on: (a) => (a.settings.penType || 'qalam') === 'qalam', run: (a) => setting(a, 'penType', 'qalam') },
+          { icon: 'round', label: 'مستدير', on: (a) => a.settings.penType === 'round', run: (a) => setting(a, 'penType', 'round') },
           { icon: 'strokeWidth', label: 'عرض', slider: { min: 1, max: 120, get: (a) => a.settings.penWidth ?? 14, set: (a, v) => { a.settings.penWidth = v; a.saveSettings?.(); } } },
-          { icon: 'simplify', label: 'تنعيم', sec: ['الكتابة اليدوية'] },
+          { icon: 'rotate', label: 'زاوية', slider: { min: 0, max: 180, get: (a) => a.settings.penAngle ?? 35, set: (a, v) => { a.settings.penAngle = v; a.saveSettings?.(); } } },
+          { icon: 'simplify', label: 'تنعيم', slider: { min: 0, max: 100, get: (a) => Math.round((a.settings.penSimplify ?? 0.2) * 100), set: (a, v) => smoothStrokes(a, v / 100) } },
+          { icon: 'pick', label: 'لون', color: { get: (a) => a.settings.penColor || '#1b1b1b', set: (a, c) => { a.settings.penColor = c; a.saveSettings?.(); penTargets(a).forEach((o) => { if (o.style?.fills?.[0]) o.style.fills[0].color = c; }); } } },
         ] },
       { id: 'nodes', tool: 'nodes', icon: 'nodes', label: 'عقد', name: 'العقد', hint: 'إضافة، حذف، وصل، فصل، جمع، مستقيم، انسيابي، حادة، لينة، تنعيم، تخشين', key: 'A', need: 'path',
         cmds: [
@@ -176,11 +184,6 @@ export function catItems(app, cat) {
           { icon: 'exclude', label: 'استبعاد', run: pathOp('exclude', 'استبعاد') },
           { icon: 'divide', label: 'تقسيم', run: pathOp('divide', 'تقسيم') },
         ] },
-      { id: 'envelope', tool: 'warp', icon: 'warp', label: 'تطويع', name: 'تطويع (Envelope)', hint: 'داخل شكل ترسمه، قوس، موجة، انتفاخ، دائرة، غلاف حر', key: 'W', need: 'any',
-        cmds: [
-          { icon: 'insideShape', label: 'شكل', sec: ['تطويع النص في شكل'] },
-          { icon: 'warp', label: 'أنماط', tool: 'warp', sec: ['غلاف وتشويه'] },
-        ] },
       { id: 'blend', icon: 'blend', label: 'مزج', name: 'مزج (Blend)', hint: 'حدّد شكلين: عدد الخطوات، تحرير المسار', need: 'two', sec: ['Blend'] },
       { id: 'distort', tool: 'distort', icon: 'distort', label: 'تشويه', name: 'فرشاة التشويه', hint: 'تفريج، تخصير، دوامة، تمويج، تعريج، تكسير، مع الحجم والقوة', need: 'any', sec: ['تشويه بالفرشاة'] },
       { id: 'eraser', tool: 'eraser', icon: 'eraser', label: 'ممحاة', name: 'ممحاة', hint: 'الحجم', key: 'E', need: 'any',
@@ -189,22 +192,20 @@ export function catItems(app, cat) {
       { id: 'kufi', tool: 'kufi', icon: 'kufi', label: 'كوفي', name: 'كوفي مربع', hint: 'الرسم على شبكة مربعة: كثافة الشبكة، تناظر', key: 'Q', sec: ['الكوفي المربع'] },
     ];
     case 'look': return [
-      { id: 'color', icon: 'fill', label: 'لون', name: 'لون', hint: 'منزلق الألوان والشفافية', need: 'any',
+      { id: 'fill', icon: 'fillTool', label: 'تعبئة', name: 'تعبئة', hint: 'لون، تدرج (شريط بلون في كل طرف، المس الشريط لإضافة لون حتى خمسة)، نقش، حدود', need: 'any',
         cmds: [
-          { icon: 'pick', label: 'لون', color: { get: (a) => solid(first(a)), set: setFillColor } },
-          { icon: 'opacity', label: 'شفافية', slider: { min: 0, max: 100, get: (a) => Math.round((first(a)?.opacity ?? 1) * 100), set: (a, v) => S(a).forEach((o) => { o.style.opacity = v / 100; }) } },
+          { icon: 'pick', label: 'لون', panel: colourPage },
+          { icon: 'gradient', label: 'تدرج', panel: gradientPage },
+          { icon: 'pattern', label: 'نقش', panel: patternPage },
+          { icon: 'square', label: 'حدود', panel: strokePage },
         ] },
-      { id: 'gradient', icon: 'gradient', label: 'تدرج', name: 'تدرج', hint: 'خطي، مركزي، عدد الألوان', need: 'any',
+      { id: 'adjust', icon: 'adjust', label: 'ضبط', name: 'ضبط', hint: 'شفافية، سطوع، تباين، وضوح، حدة، إضاءات، ظلال، تشبع، حرارة، أبيض وأسود — لكل أنواع الطبقات', need: 'any',
         cmds: [
-          { icon: 'gradLinear', label: 'خطي', sec: ['التعبئة'], run: (a) => setFillType(a, 'linear') },
-          { icon: 'gradRadial', label: 'مركزي', sec: ['التعبئة'], run: (a) => setFillType(a, 'radial') },
+          { icon: 'opacity', label: 'شفافية', slider: { min: 0, max: 100, get: (a) => Math.round(opOf(a.one || a.selected[0]) * 100), set: (a, v) => a.selected.forEach((o) => setOp(o, v / 100)) } },
+          ...ADJUST.map(adjCmd),
+          { icon: 'bw', label: 'أبيض', run: (a) => { a.selected.forEach((o) => { o.adjust = { ...(o.adjust || {}), bw: !o.adjust?.bw }; }); a.commit('أبيض وأسود'); a.render(); } },
+          { icon: 'restore', label: 'أصل', run: (a) => { a.selected.forEach((o) => { o.adjust = null; }); a.commit('إعادة الضبط'); a.render(); } },
         ] },
-      { id: 'pattern', icon: 'pattern', label: 'نقش', name: 'نقش', hint: 'نقش أو صورة داخل الحرف، والحجم', need: 'any',
-        cmds: [
-          { icon: 'pattern', label: 'نقش', sec: ['التعبئة'], run: (a) => setFillType(a, 'pattern') },
-          { icon: 'image', label: 'صورة', sec: ['التعبئة'], run: (a) => setFillType(a, 'image') },
-        ] },
-      { id: 'stroke', icon: 'square', label: 'حدود', name: 'حدود', hint: 'لون، سماكة، داخل/وسط/خارج، حدّ ثانٍ', need: 'any', sec: ['الحدود'] },
       { id: 'effects', icon: 'sparkles', label: 'مؤثرات', name: 'مؤثرات', hint: 'ظل، توهج، بروز، تكرار الحدود؛ لكل مؤثر قوته ولونه', need: 'any',
         cmds: [
           fxCmd('shadow', 'fxShadow', 'ظل', 'blur', 0, 40, { dx: 6, dy: 8, blur: 6, color: '#000000', opacity: 0.4 }),
@@ -212,17 +213,9 @@ export function catItems(app, cat) {
           fxCmd('extrude', 'fxExtrude', 'بروز', 'depth', 0, 80, { depth: 12, angle: 45, color: '#4a3b22' }),
           fxCmd('contour', 'fxContour', 'تكرار', 'count', 0, 12, { count: 3, distance: 8, width: 2, color: '#7a1f1f', direction: 'out' }),
           { icon: 'ban', label: 'بلا', run: (a) => { S(a).map((o) => o.style).forEach((st) => { st.shadow = null; st.glow = null; st.extrude = null; st.contour = null; }); a.commit('بلا مؤثرات'); a.render({ panels: true }); } },
-          { icon: 'settings2', label: 'تفاصيل', sec: ['تأثيرات'] },
         ] },
-      { id: 'transform', icon: 'transform', label: 'تحويل', name: 'تحويل (Transform)', hint: 'تكبير وتصغير، تدوير، إمالة، منظور، تشويه حر، قلب', need: 'any',
-        cmds: [
-          { icon: 'scaling', label: 'حجم', sec: ['الموضع والحجم'] },
-          { icon: 'rotate', label: 'تدوير', sec: ['الموضع والحجم'] },
-          { icon: 'skew', label: 'إمالة', sec: ['الموضع والحجم'] },
-          { icon: 'box', label: 'منظور', tool: 'warp', sec: ['غلاف وتشويه'] },
-          { icon: 'flipH', label: 'أفقي', run: (a) => D.flip(a, 'x') },
-          { icon: 'flipV', label: 'رأسي', run: (a) => D.flip(a, 'y') },
-        ] },
+      { id: 'transform', tool: 'xform', icon: 'transform', label: 'تحويل', name: 'تحويل (Transform)', hint: 'حجم، تدوير، إمالة، تشويه، منظور، التواء، 180°، 90° يمينًا ويسارًا، قلب أفقي ورأسي، تحريك الدمية، الشبكة، تواء المنظور — بنقاط تسحبها', need: 'any',
+        cmds: XF_KINDS.map(([k, label, ic]) => ({ icon: ic, label, tool: 'xform', on: (a) => (a.settings.xfKind || 'scale') === k, run: (a) => setXfKind(a, k) })) },
       { id: 'align', icon: 'alignCH', label: 'محاذاة', name: 'محاذاة (Align)', hint: 'يمين، يسار، فوق، تحت، وسط، توزيع متساوٍ، مع اللوحة أو مع العناصر', need: 'any',
         cmds: [
           { icon: 'alignR', label: 'يمين', run: align('right') }, { icon: 'alignL', label: 'يسار', run: align('left') },
@@ -259,9 +252,10 @@ export function catItems(app, cat) {
           { icon: 'hash', label: 'كثافة', slider: { min: 5, max: 200, get: (a) => a.settings.gridSize ?? 20, set: (a, v) => { a.settings.gridSize = v; a.saveSettings?.(); window.midad?.canvas?.draw(); } } },
           { icon: 'magnet', label: 'التقاط', run: (a) => toggle(a, 'snap') },
         ] },
-      { id: 'persp', icon: 'box', label: 'منظور', name: 'شبكة المنظور', hint: 'نقطة، نقطتان، ثلاث نقاط (لا تُصدَّر)', board: true,
-        cmds: [1, 2, 3].map((n) => ({ icon: `persp${n}`, label: ['نقطة', 'نقطتان', 'ثلاث'][n - 1], run: (a) => { a.settings.persp = true; setting(a, 'perspMode', n); } }))
-          .concat([{ icon: 'eyeOff', label: 'إخفاء', run: (a) => setting(a, 'persp', false) }]) },
+      { id: 'persp', icon: 'box', label: 'منظور', name: 'شبكة المنظور', hint: 'نقطة، نقطتان، ثلاث نقاط؛ اسحب نقاط التلاشي بيدك (لا تُصدَّر)', board: true,
+        tool: 'perspvp',
+        cmds: [1, 2, 3].map((n) => ({ icon: `persp${n}`, label: ['نقطة', 'نقطتان', 'ثلاث'][n - 1], tool: 'perspvp', on: (a) => a.settings.persp && (a.settings.perspMode || 1) === n, run: (a) => { a.settings.persp = true; setting(a, 'perspMode', n); } }))
+          .concat([{ icon: 'restore', label: 'أصل', run: (a) => { const s = a.settings; if (s.perspVP) delete s.perspVP[s.perspMode || 1]; setting(a, 'persp', true); } }, { icon: 'eyeOff', label: 'إخفاء', run: (a) => setting(a, 'persp', false) }]) },
       { id: 'ref', icon: 'image', label: 'مرجع', name: 'صورة مرجعية', hint: 'إضافة، الشفافية، حذف (لا تُصدَّر)', sec: ['صورة مرجعية'], board: true },
     ];
     default: return [];

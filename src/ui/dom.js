@@ -154,10 +154,13 @@ export function colorInput(value, onChange, { onInput } = {}) {
   const sq = h('button', { type: 'button', class: 'colorsq', 'aria-label': 'اللون', title: 'اللون' });
   const bars = {};
   const paint = () => {
-    const hs = Math.max(S, 55), hl = Math.min(70, Math.max(35, L));
-    bars.h.track.style.background = `linear-gradient(to right, ${[0, 60, 120, 180, 240, HUE_MAX].map((x) => `hsl(${x} ${hs}% ${hl}%)`).join(',')})`;
-    bars.s.track.style.background = `linear-gradient(to right, hsl(${H} 0% ${L}%), hsl(${H} 100% ${L}%))`;
-    bars.l.track.style.background = `linear-gradient(to right, hsl(${H} ${S}% 100%), hsl(${H} ${S}% 50%), hsl(${H} ${S}% 0%))`;
+    // comma syntax and hex stops: works on older Samsung browsers too
+    const c = (hh, ss, ll) => hslToHex(hh, ss, ll);
+    const sl = Math.min(80, Math.max(30, L)); // the saturation bar stays readable on very dark / light colours
+    bars.h.track.style.background = `linear-gradient(to right, ${[0, 30, 60, 120, 180, 240, HUE_MAX].map((x) => c(x, 100, 50)).join(', ')})`;
+    bars.s.track.style.background = `linear-gradient(to right, ${c(H, 0, sl)}, ${c(H, 100, sl)})`;
+    // lightness: white → the colour → black
+    bars.l.track.style.background = `linear-gradient(to right, #ffffff, ${c(H, S, 50)}, #000000)`;
     bars.h.knob.style.left = `${(H / HUE_MAX) * 100}%`;
     bars.s.knob.style.left = `${S}%`;
     bars.l.knob.style.left = `${100 - L}%`;

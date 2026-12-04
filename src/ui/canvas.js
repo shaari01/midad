@@ -7,6 +7,14 @@ import { mul } from '../core/model.js';
 const NS = 'http://www.w3.org/2000/svg';
 const RULER = 22;
 
+/** The 1–3 vanishing points of the perspective grid (doc units). */
+export function perspPoints(s, W, H) {
+  const n = s.perspMode || 1;
+  const def = { 1: [[W / 2, H * 0.4]], 2: [[-W * 0.08, H * 0.4], [W * 1.08, H * 0.4]], 3: [[-W * 0.08, H * 0.35], [W * 1.08, H * 0.35], [W / 2, H * 1.3]] }[n];
+  const saved = s.perspVP?.[n];
+  return def.map((p, i) => (saved?.[i] ? saved[i].slice() : p));
+}
+
 export class Canvas {
   constructor(app, host, tools) {
     this.app = app;
@@ -98,7 +106,7 @@ export class Canvas {
     if (iso) {
       const keep = new Set([...(iso.sel || []), ...this.app.selection]);
       const ghost = this.app.settings.isoGhost ?? 0.3;
-      for (const el of this.content.children) if (el.dataset?.id && !keep.has(el.dataset.id)) { el.style.opacity = String(ghost); el.style.pointerEvents = 'none'; }
+      for (const el of this.content.children) if (el.dataset?.id && !keep.has(el.dataset.id) && (!iso.ids || iso.ids.has(el.dataset.id))) { el.style.opacity = String(ghost); el.style.pointerEvents = 'none'; }
     }
     this.drawGrid();
     this.drawGuides();
@@ -113,27 +121,29 @@ export class Canvas {
     const sw = 1 / this.z;
     let persp = '';
     if (s.persp) {
-      // horizon at 40% (adjustable); one, two or three vanishing points
+      // vanishing points set by hand (4 Dec): dragged with the perspective tool
       const n = s.perspMode || 1;
-      const vy = H * (s.perspHorizon ?? 0.4);
-      let d = `M0,${vy} L${W},${vy} `;
-      const fan = (vx, vy0, count, spread) => { for (let i = -count; i <= count; i++) { const a = (i / count) * spread; d += `M${vx},${vy0} L${vx + Math.cos(a) * W * 4 * Math.sign(W / 2 - vx || 1)},${vy0 + Math.sin(a) * W * 4} `; } };
-      if (n === 1) {
-        const vx = W / 2;
-        for (let i = -12; i <= 12; i++) { const x = vx + (i * W) / 8; d += `M${vx},${vy} L${x},${H} M${vx},${vy} L${x},0 `; }
-        for (let k = 1; k <= 10; k++) { const t = Math.pow(k / 10, 2); const y = vy + (H - vy) * t; d += `M0,${y} L${W},${y} `; }
-      } else {
-        // two points on the horizon, outside the artboard
-        fan(-W * 0.35, vy, 9, 1.0);
-        fan(W * 1.35, vy, 9, 1.0);
-        if (n === 3) {
-          // third point far below: verticals converge
-          const vx3 = W / 2, vy3 = H * 2.2;
-          for (let i = -10; i <= 10; i++) d += `M${vx3},${vy3} L${vx3 + (i * W) / 7},${-H} `;
-        } else {
-          for (let i = 0; i <= 10; i++) { const x = (i * W) / 10; d += `M${x},0 L${x},${H} `; }
+      const vps = perspPoints(s, W, H);
+      let d = '';
+      const L = Math.max(W, H) * 6;
+      const fan = ([vx, vy], count) => {
+        const ang = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => Math.atan2(y - vy, x - vx));
+        const inside = vx > 0 && vx < W && vy > 0 && vy < H;
+        let a0, a1;
+        if (inside) { a0 = -Math.PI; a1 = Math.PI; } else {
+          // the smallest arc that holds every corner
+          const sorted = ang.slice().sort((p, q) => p - q);
+          let best = null;
+          for (let i = 0; i < 4; i++) { const lo = sorted[i], hi = sorted[(i + 3) % 4] + (i ? 2 * Math.PI : 0); if (!best || hi - lo < best[1] - best[0]) best = [lo, hi]; }
+          [a0, a1] = best;
         }
-      }
+        for (let i = 0; i <= count; i++) { const a = a0 + ((a1 - a0) * i) / count; d += `M${vx},${vy} L${vx + Math.cos(a) * L},${vy + Math.sin(a) * L} `; }
+      };
+      if (n >= 2) { const [p, q] = vps; const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; d += `M${p[0] - (dx / l) * L},${p[1] - (dy / l) * L} L${q[0] + (dx / l) * L},${q[1] + (dy / l) * L} `; }
+      else d += `M${-L},${vps[0][1]} L${L},${vps[0][1]} `;
+      vps.forEach((p) => fan(p, n === 1 ? 24 : 16));
+      if (n === 1) for (let k = 1; k <= 10; k++) { const t = Math.pow(k / 10, 2); const y = vps[0][1] + (H - vps[0][1]) * t; d += `M0,${y} L${W},${y} `; }
+      if (n === 2) for (let i = 0; i <= 10; i++) { const x = (i * W) / 10; d += `M${x},0 L${x},${H} `; }
       persp = `<path d="${d}" fill="none" stroke="#e08a1e" stroke-opacity=".55" stroke-width="${sw}" style="pointer-events:none"/>`;
     }
     if (!s.grid) { this.gridG.innerHTML = persp ? `<svg overflow="hidden" width="${W}" height="${H}">${persp}</svg>` : ''; return; }

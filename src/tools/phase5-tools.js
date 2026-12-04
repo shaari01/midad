@@ -3,7 +3,7 @@ import { apply, invert, mul, translate, clone, pathObject } from '../core/model.
 import { localD } from '../core/geometry.js';
 import { transformD } from '../core/svgpath.js';
 import { kufiObject, getCell, setCells, symmetric } from '../core/kufi.js';
-import { streamline, pressureOf, strokeRawD, strokeToPath } from '../core/handwriting.js';
+import { streamline, pressureOf, strokeRawD, strokeToPath, strokeMerged, simplifyStroke } from '../core/handwriting.js';
 import { warpD, boxOf, defaultMesh } from '../core/warp.js';
 import { handleMarkup } from './select.js';
 import { toast } from '../ui/dom.js';
@@ -84,7 +84,7 @@ export const PenTool = {
   wantsCoalesced: true,
   opts(app) {
     const s = app.settings;
-    return { pen: s.penType || 'qalam', width: s.penWidth || 14, angle: s.penAngle ?? 35, taper: true };
+    return { pen: s.penType || 'qalam', width: s.penWidth || 14, angle: s.penAngle ?? 35, taper: true, simplify: s.penSimplify ?? 0.2 };
   },
   down(ev, cv) {
     const t = performance.now();
@@ -107,12 +107,13 @@ export const PenTool = {
     if (!pts) return;
     const app = cv.app;
     if (pts.length === 1) pts.push({ ...pts[0], x: pts[0].x + 0.5 });
-    let d = '';
-    try { d = strokeToPath(pts, this.opts(app)); } catch (e) { console.error(e); }
+    let d = '', raw = '';
+    const op = this.opts(app);
+    try { raw = strokeMerged(pts, op); d = simplifyStroke(raw, op.width, op.simplify); } catch (e) { console.error(e); }
     cv.drawOverlay();
     if (!d) return;
     const color = app.settings.penColor || '#1b1b1b';
-    const o = pathObject(d, { name: 'كتابة يدوية', style: { fills: [{ type: 'solid', color, opacity: app.settings.penOpacity ?? 1 }], strokes: [], opacity: 1 } });
+    const o = pathObject(d, { name: 'كتابة يدوية', penRaw: raw, penW: op.width, style: { fills: [{ type: 'solid', color, opacity: app.settings.penOpacity ?? 1 }], strokes: [], opacity: 1 } });
     app.add(o, { select: false });
     app.commit('كتابة يدوية');
     app.render();
@@ -145,6 +146,22 @@ export function warpPreview(st) {
   return st.cache.d;
 }
 
+/** Replace the layer by its warped outline (no history step: the caller writes it). */
+export function warpBake(app) {
+  const o = app.one;
+  const st = warpState(app);
+  if (!o || !st) return;
+  let d;
+  try { d = warpD(st.d, { mode: st.mode, amount: st.amount, mesh: st.mesh, box: st.box }); } catch (e) { console.error(e); return toast('تعذّر', 'error'); }
+  const p = pathObject(d, {
+    name: (o.name || 'شكل').replace(/ \(مُشوّه\)$/, '') + ' (مُشوّه)', m: o.m.slice(), style: clone(o.style || {}),
+    live: app.settings.keepLive !== false ? clone(o.live || o) : null,
+  });
+  app.replace(o.id, p);
+  app.selection = [p.id];
+  app.toolState.warp = null;
+}
+
 export function applyWarp(app) {
   const o = app.one;
   const st = warpState(app);
@@ -165,13 +182,16 @@ export function applyWarp(app) {
 
 export const WarpTool = {
   id: 'warp',
+  // while the preview is open the layer itself is hidden: what you see is the result
+  hiddenIds(app) { return app.pending?.kind === 'warp' && app.toolState.warp ? new Set([app.toolState.warp.id]) : null; },
   overlay(cv) {
     const app = cv.app;
     const o = app.one;
     const st = o && warpState(app);
     if (!st) return `<text class="badge" x="50%" y="60">حدّد عنصرًا واحدًا لتشويهه</text>`;
     const M = mul(V(cv), o.m);
-    let s = `<path class="warpprev" d="${transformD(warpPreview(st), M)}"/>`;
+    const col = app.pending?.kind === 'warp' ? `style="fill:${o.style?.fills?.[0]?.color || '#1b1b1b'};fill-opacity:1;stroke:none"` : '';
+    let s = `<path class="warpprev" ${col} d="${transformD(warpPreview(st), M)}"/>`;
     if (st.mode === 'mesh') {
       const P = st.mesh.map(([x, y]) => apply(M, x, y));
       const idx = [[0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8], [0, 3], [3, 6], [1, 4], [4, 7], [2, 5], [5, 8]];
@@ -186,6 +206,7 @@ export const WarpTool = {
     const hd = ev.target?.closest?.('[data-handle]')?.getAttribute('data-handle');
     if (st && st.mode === 'mesh' && hd?.startsWith('m')) {
       this.drag = { i: +hd.slice(1), inv: invert(app.one.m) };
+      if (app.pending?.kind !== 'warp') app.preview('تشويه', { kind: 'warp', onApply: () => warpBake(app) });
       return;
     }
     const hit = cv.hitObject(ev.e, ev.x, ev.y);

@@ -6,11 +6,15 @@ export const doc = (page) => page.evaluate(() => JSON.parse(JSON.stringify(windo
 export const openProps = async (page, vp) => { if (vp === 'phone') { await page.evaluate(() => window.midad.toggleDrawer('props', true)); await page.waitForTimeout(350); } };
 export const closeDrawer = async (page, vp) => { if (vp === 'phone') { await page.evaluate(() => window.midad.toggleDrawer(null)); await page.waitForTimeout(350); } };
 export const clickBtn = (page, label) => page.locator(`.side button:visible, .sheet button:visible`).filter({ hasText: label }).first().click();
-/** «مكتبتي» from the image tool's small menu (صورة وشكل ← صورة). */
+/** «مكتبتي»: the «+» of the layers (phone), or File ← مكتبتي (laptop). */
 export async function openLib(page) {
-  await page.locator('.catbar [data-cat=media]:visible').first().click();
-  await page.locator('[data-item=image]:visible').first().click();
-  await page.locator('.ctxmenu .cmi').filter({ hasText: 'مكتبتي' }).click();
+  if (await page.locator('.lsadd:visible').count()) {
+    await page.locator('.lsadd').click();
+    await page.locator('.addmenu [data-add=library]').click();
+  } else {
+    await page.locator('.menubar > * button, .menubar button').filter({ hasText: 'ملف' }).first().click();
+    await page.locator('.mdrop button').filter({ hasText: 'مكتبتي' }).first().click();
+  }
   await page.waitForSelector('.libtabs');
 }
 export async function stageBox(page) { return page.locator('#canvas').boundingBox(); }
@@ -68,7 +72,7 @@ export const scenarios = [
       if (await page.locator('.isotop .isook:visible').count()) { await page.locator('.isotop .isook').click(); await page.waitForTimeout(300); }
       await page.locator('.catbar [data-cat=text]:visible').first().click();
       await page.locator('[data-item=font]:visible').first().click();
-      await page.locator('.fontcard', { hasText: 'عارف رقعة' }).click();
+      await page.locator('.fontstrip [data-font=arefruqaa], .fontcard:has-text("عارف رقعة")').first().click();
       await page.waitForTimeout(300);
       d = await doc(page);
       expect(d.objects[0].fontId === 'arefruqaa', 'font not switched');
@@ -217,7 +221,7 @@ scenarios.push({
     // change font, edits stay
     await openProps(page, vp);
     await page.locator('.side .fontbtn:visible').click();
-    await page.locator('.fontcard', { hasText: 'عارف رقعة' }).click();
+    await page.locator('.fontstrip [data-font=arefruqaa], .fontcard:has-text("عارف رقعة")').first().click();
     await page.waitForTimeout(200);
     d = await doc(page);
     expect(d.objects[0].fontId === 'arefruqaa', 'font not changed');
@@ -563,7 +567,7 @@ scenarios.push({
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.midad.closeStart());
     // layers +
-    if (vp === 'phone') { await page.locator('.lsadd').click(); await page.locator('.popmenu .cmi').filter({ hasText: 'نص' }).click(); }
+    if (vp === 'phone') { await page.locator('.lsadd').click(); await page.locator('.addmenu [data-add=tabText]').click(); }
     else await page.locator('button[aria-label="طبقة نص جديدة"]:visible, button[title="طبقة نص جديدة"]:visible').first().click();
     await page.waitForTimeout(200);
     const d = await doc(page);
@@ -754,7 +758,7 @@ scenarios.push({
     const undo0 = await page.evaluate(() => window.midad.app.undoStack.length);
     const enter = async () => {
       await page.locator('.catbar [data-cat=look]:visible').first().tap();
-      await page.locator('.toolrow [data-item=color]').first().tap();
+      await page.locator('.toolrow [data-item=fill]').first().tap();
       await page.waitForSelector('body.isolate .isotop .isook');
     };
     await enter();
@@ -1086,7 +1090,7 @@ scenarios.push({
     await page.evaluate(() => window.midad.app.emit('guide'));
     await page.waitForSelector('.guide .gsec');
     const secs = await page.locator('.guide .gsec h3').allTextContents();
-    for (const n of ['شريط الأدوات', 'نص', 'صورة وشكل', 'مظهر', 'صفحة']) expect(secs.some((s) => s.includes(n)), `missing section ${n}`);
+    for (const n of ['شريط الأدوات', 'نص', 'شكل', 'مظهر', 'صفحة']) expect(secs.some((s) => s.includes(n)), `missing section ${n}`);
     const rows = await page.locator('.guide .grow').count();
     expect(rows > 100, `only ${rows} rows`);
     expect((await page.locator('.guide .grow .gic svg').count()) === rows, 'a row has no icon');
@@ -1177,7 +1181,7 @@ scenarios.push({
     await page.waitForTimeout(250);
     expect((await doc(page)).objects.length === n0, '3-finger tap did not redo');
     // isolation pages: a few tools, their command row and the long-press menu in words
-    for (const [cat, id] of [['text', 'tsize'], ['text', 'tcolor'], ['media', 'pen'], ['look', 'effects']]) {
+    for (const [cat, id] of [['text', 'spacing'], ['look', 'fill'], ['media', 'pen'], ['look', 'transform']]) {
       await page.evaluate(() => { const a = window.midad.app; a.select(a.doc.objects[a.doc.objects.length - 1].id); a.render({ panels: true }); });
       await page.click(`.catbar [data-cat=${cat}]`);
       await page.waitForTimeout(200);
@@ -1258,8 +1262,8 @@ scenarios.push({
     }
     // colour: three thin sliders that recolour live
     await page.evaluate((i) => { window.midad.app.select(i); window.midad.app.render({ panels: true }); }, id);
-    await page.locator('.catbar [data-cat=text]:visible').first().click();
-    await page.locator('[data-item=tcolor]:visible').first().click();
+    await page.locator('.catbar [data-cat=look]:visible').first().click();
+    await page.locator('[data-item=fill]:visible').first().click();
     const P = vp === 'phone' ? '.isodock .colorpick' : '.cmdfloat .colorpick';
     await page.waitForSelector(`${P} .hsltrack[data-k=l]`);
     expect(await page.locator(`${P} .hsltrack`).count() === 3, 'three sliders');
@@ -1301,7 +1305,7 @@ scenarios.push({
     for (const c of ['text', 'media', 'look', 'page']) { await page.click(`.catbar [data-cat=${c}]`); await same(`tab ${c}`); }
     const open = async (cat, item) => { await page.click(`.catbar [data-cat=${cat}]`); await page.waitForTimeout(150); await page.click(`.toolrow [data-item=${item}]`); await page.waitForTimeout(400); };
     const close = async () => { await page.click('.isotop .isook'); await page.waitForTimeout(350); };
-    for (const [cat, item] of [['text', 'tsize'], ['text', 'tcolor'], ['text', 'spacing'], ['look', 'stroke'], ['media', 'pen']]) {
+    for (const [cat, item] of [['text', 'spacing'], ['look', 'fill'], ['look', 'adjust'], ['look', 'transform'], ['media', 'pen']]) {
       await page.evaluate((i) => window.midad.app.select(i), id);
       await open(cat, item); await same(item);
       // every command of the row keeps the workspace too
@@ -1335,10 +1339,102 @@ scenarios.push({
     await same('text window');
     await shot('textwin');
     await page.locator('.textwin .twno').click();
-    // stickers: one tap from «صورة وشكل»
-    await page.click('.catbar [data-cat=media]');
-    await page.click('.toolrow [data-item=sticker]');
-    await page.waitForSelector('.libtabs .chip.on');
-    expect((await page.locator('.libtabs .chip.on').textContent()).includes('ملصقات'), 'sticker tool should open the stickers');
+    // inserting is the «+» of the layers: text, file, studio, my library — icons only
+    await page.locator('.lsadd').click();
+    expect(await page.locator('.addmenu .btn').count() === 4, 'four sources in the «+» menu');
+    expect(await page.locator('.addmenu .lbl').count() === 0, '«+» menu must be icons only');
+  },
+});
+
+/* ---------------- 4 Dec: Ali's edits for كلمة ---------------- */
+scenarios.push({
+  phase: 17, id: 'dec4', name: 'كلمة: شريط الخطوط، تشويه، تطويع، تحويل (نقاط/مسار)، تعبئة بالتدرج، أدوات التحويل، المنظور', viewports: ['phone'],
+  async run({ page, expect, shot }) {
+    await fresh(page);
+    const add = (o) => page.evaluate((o) => { const { app } = window.midad; app.add(o); app.commit('t'); return o.id; }, o);
+    const id = await addText(page, 'كلمة', { size: 220, m: [1, 0, 0, 1, 600, 150], style: { fills: [{ type: 'solid', color: '#7a1f1f', opacity: 1 }], strokes: [], opacity: 1 } });
+    const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#f3efe6'; g.fillRect(0, 0, 300, 200); g.fillStyle = '#2b4a8a'; g.beginPath(); g.arc(100, 100, 60, 0, 7); g.fill(); return c.toDataURL('image/png'); });
+    await add({ id: 'img1', type: 'image', name: 'صورة', visible: true, locked: false, src, w: 300, h: 200, m: [1.5, 0, 0, 1.5, 100, 150] });
+    const sel = (i) => page.evaluate((x) => window.midad.app.select(x), i);
+    const tab = async (c) => { await page.click(`.catbar [data-cat=${c}]`); await page.waitForTimeout(150); };
+    const item = async (i) => { await page.click(`.toolrow [data-item=${i}]`); await page.waitForTimeout(400); };
+    const cmd = async (t) => { await page.click(`.isodock .cmdrow .btn[title="${t}"]`); await page.waitForTimeout(500); };
+    const ok = async () => { await page.click('.isotop .isook'); await page.waitForTimeout(700); };
+    const objs = () => page.evaluate(() => window.midad.app.doc.objects.map((o) => ({ id: o.id, type: o.type, name: o.name })));
+    // text tab: the removed tools are gone, «تشويه» and «تطويع» are here
+    await sel(id); await tab('text');
+    const items = await page.locator('.toolrow [data-item]').evaluateAll((els) => els.map((e) => e.dataset.item));
+    for (const gone of ['tashkeel', 'tsize', 'talign', 'outline', 'tcolor', 'tstroke']) expect(!items.includes(gone), `${gone} should be removed`);
+    for (const here of ['envelope', 'fit', 'font']) expect(items.includes(here), `${here} missing from the text tab`);
+    // fonts: a strip of previews in the layer strip's place
+    await item('font');
+    await page.waitForSelector('.fontstrip .fsitem svg', { timeout: 15000 });
+    expect(!(await page.locator('.layerstrip').isVisible()), 'layer strip should give its place to the fonts');
+    await shot('fontstrip');
+    await page.click('.fontstrip [data-font=arefruqaa]'); await page.waitForTimeout(300);
+    expect((await doc(page)).objects.find((o) => o.id === id).fontId === 'arefruqaa', 'font not applied from the strip');
+    await page.click('.fontstrip .fsdone');
+    // envelope: one row of small icons, the preview, ✓ bakes it
+    await sel(id); await item('envelope'); await cmd('موجة'); await shot('envelope');
+    await ok();
+    expect((await objs()).some((o) => o.name.includes('مُشوّه')), 'envelope not applied');
+    await page.evaluate(() => window.midad.app.undo()); await page.waitForTimeout(200);
+    // «تطويع»: text, then tap the shape
+    await add({ id: 'pot', type: 'path', name: 'دلة', visible: true, locked: false, m: [1, 0, 0, 1, 0, 0], d: 'M450,620 C380,720 360,860 430,960 L720,960 C790,860 770,720 700,620 Z', style: { fills: [{ type: 'solid', color: '#c08a2a', opacity: 1 }], strokes: [], opacity: 1 } });
+    await sel(id); await tab('text'); await item('fit');
+    const pb = await page.evaluate(() => { const r = document.querySelector('#content [data-id=pot]').getBoundingClientRect(); return [r.x + r.width * 0.5, r.y + r.height * 0.85]; });
+    await page.touchscreen.tap(pb[0], pb[1]); await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.midad.app.pending?.label === 'تطويع'), '«تطويع» should preview');
+    await shot('fit');
+    await page.evaluate(() => window.midad.app.applyPreview()); await page.waitForTimeout(200);
+    expect((await objs()).some((o) => o.name.includes('مطوّع')), '«تطويع» not applied');
+    // shape tab: no image / sticker tools; «تحويل ← مسار» traces the picture without its background
+    await tab('media');
+    const mitems = await page.locator('.toolrow [data-item]').evaluateAll((els) => els.map((e) => e.dataset.item));
+    for (const gone of ['image', 'sticker', 'trace']) expect(!mitems.includes(gone), `${gone} should be removed`);
+    await sel('img1'); await item('convert'); await cmd('مسار'); await page.waitForTimeout(1500);
+    await shot('traced');
+    await ok();
+    const tr = (await doc(page)).objects.find((o) => o.name === 'صورة (مسار)');
+    expect(tr && tr.type === 'path' && tr.d.length > 100, 'image not traced');
+    expect(/^#2[0-9a-f]4[0-9a-f]8[0-9a-f]$/i.test(tr.style.fills[0].color), 'traced colour should come from the picture: ' + tr.style.fills[0].color);
+    // the layer strip frames show the kind
+    expect(await page.locator('.lscard.k-vector').count() >= 1, 'vector frame');
+    // نقاط: the text becomes pixels
+    const lastText = (await objs()).find((o) => o.type === 'path' && o.name.includes('مطوّع')).id;
+    await sel(lastText); await item('convert'); await cmd('نقاط'); await page.waitForTimeout(800); await ok();
+    expect((await objs()).some((o) => o.type === 'image' && o.name.includes('نقاط')), 'pixels not made');
+    expect(await page.locator('.lscard.k-raster').count() >= 1, 'raster frame');
+    // look: «تعبئة» gradient bar: a tap adds a colour (up to five)
+    const t2 = await addText(page, 'خط', { size: 200, m: [1, 0, 0, 1, 500, 300] });
+    await sel(t2); await tab('look'); await item('fill'); await cmd('تدرج');
+    const gb = await page.locator('.gbar').boundingBox();
+    await page.touchscreen.tap(gb.x + gb.width * 0.5, gb.y + gb.height / 2); await page.waitForTimeout(200);
+    const f = (await doc(page)).objects.find((o) => o.id === t2).style.fills[0];
+    expect(f.type === 'linear' && f.stops.length === 3, 'gradient bar should add a stop: ' + JSON.stringify(f));
+    await shot('gradient');
+    await ok();
+    // «ضبط» works on text too, with opacity
+    await sel(t2); await item('adjust'); await cmd('شفافية');
+    await page.locator('.isodock input[type=range]').evaluate((e) => { e.value = 40; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+    await ok();
+    expect((await doc(page)).objects.find((o) => o.id === t2).style.opacity === 0.4, 'opacity on text');
+    // transform: one row of 14 icons; distort drags a corner, ✓ bakes it
+    await sel(t2); await item('transform');
+    expect(await page.locator('.isodock .cmdrow .btn').count() === 15, 'ghost + 14 transform icons');
+    await cmd('تشويه');
+    const hd = await page.locator('#overlay [data-handle=p1]').boundingBox();
+    await page.mouse.move(hd.x + hd.width / 2, hd.y + hd.height / 2); await page.mouse.down(); await page.mouse.move(hd.x + 40, hd.y - 30, { steps: 6 }); await page.mouse.up();
+    await shot('distort');
+    await ok();
+    expect((await objs()).some((o) => o.type === 'path' && o.name === 'خط'), 'distort not baked into a path');
+    // page: perspective grid with draggable vanishing points
+    await tab('page'); await item('persp'); await cmd('نقطتان');
+    const v = await page.locator('#overlay [data-handle=v0]').boundingBox();
+    expect(!!v, 'vanishing point handle');
+    await page.mouse.move(v.x + v.width / 2, v.y + v.height / 2); await page.mouse.down(); await page.mouse.move(v.x + 30, v.y + 40, { steps: 5 }); await page.mouse.up();
+    expect(await page.evaluate(() => !!window.midad.app.settings.perspVP?.[2]), 'vanishing point not moved');
+    await shot('persp');
+    await ok();
   },
 });

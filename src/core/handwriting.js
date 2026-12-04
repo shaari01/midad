@@ -82,14 +82,26 @@ export function decimate(pts, min) {
   return out;
 }
 
-/** Final clean vector outline (one merged, simplified path). */
+/** Final clean vector outline (one merged, simplified path).
+ *  opts.simplify 0..1 (تنعيم): higher = fewer nodes, smoother outline. */
 export function strokeToPath(pts, opts) {
+  return simplifyStroke(strokeMerged(pts, opts), opts.width || 12, opts.simplify ?? 0.2);
+}
+
+/** The merged outline before simplification (kept on the layer so «تنعيم»
+ *  can be changed afterwards without wearing the shape down). */
+export function strokeMerged(pts, opts) {
   const w = opts.width || 12;
   const light = decimate(pts, Math.max(0.8, w / 5));
   const raw = strokeRawD(light, opts);
   const cp = new P.CompoundPath({ pathData: raw, insert: false, fillRule: 'nonzero' });
-  const merged = cp.unite(new P.Path({ insert: false }), { insert: false });
-  const kids = merged.className === 'CompoundPath' ? merged.children : [merged];
-  for (const c of kids) if (c.segments.length > 8) c.simplify(Math.max(0.15, w * 0.03));
-  return itemD(merged);
+  return itemD(cp.unite(new P.Path({ insert: false }), { insert: false }));
+}
+
+export function simplifyStroke(d, w, k) {
+  const it = new P.CompoundPath({ pathData: d, insert: false, fillRule: 'nonzero' });
+  const kids = it.children.length ? it.children : [it];
+  const tol = Math.max(0.15, w * 0.03) * (1 + k * 14);
+  for (const c of kids) if (c.segments.length > 8) c.simplify(tol);
+  return itemD(it);
 }

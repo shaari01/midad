@@ -10,7 +10,7 @@ import { Store } from '../core/store.js';
 import { listInbox, removeInbox, sendToApp, APPS } from '../core/inbox.js';
 import { newProjectDialog, projectsDialog, saveProjectFile, openProjectFile, aboutDialog, exportDialog, importGraphic } from './menus.js';
 import { convertSelection } from './panels.js';
-import { openFontPicker } from './fontpicker.js';
+import { openFontPicker, openFontStrip } from './fontpicker.js';
 import { openLibrary, saveSelectionAsSticker } from './library.js';
 import { isoCmds, isoPick } from './shell.js';
 
@@ -58,7 +58,7 @@ export function flip(app, axis) {
 
 /* ------------------------------ categories ------------------------------ */
 setCatalogDeps({
-  openFontPicker: (a, o) => openFontPicker(a, o),
+  openFontPicker: (a, o) => openFontStrip(a, o),
   convertSelection: (a) => convertSelection(a),
   importGraphic: (a) => importGraphic(a),
   openLibrary: (a, t) => openLibrary(a, t),
