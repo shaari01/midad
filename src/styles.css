@@ -817,3 +817,13 @@ body.mobile .stcards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6p
 #overlay .h.vp { fill: #e08a1e; }
 #overlay .h.pin { fill: #E6B422; }
 #overlay .h.sm { fill: rgba(255,255,255,.35); stroke-width: 1.5; }
+/* top bars in the «لقطة» look (Ali, 4 Dec): one 40px row, 36px buttons with
+   20px icons, no labels or frames, left to right; ✕ / ✓ beside home in a tool page */
+body.mobile .topbar, body.isolate .isotop { direction: ltr; gap: 0; padding: 2px 4px; padding-top: max(2px, env(safe-area-inset-top)); background: var(--bg); border-bottom: 1px solid var(--line); }
+body.mobile .topbar .btn, body.isolate .isotop .btn { width: 36px; min-width: 36px !important; height: 36px; min-height: 36px !important; padding: 0; border: 0; background: none; border-radius: 8px; color: var(--text); box-shadow: none; }
+body.mobile .topbar .btn .ic svg, body.isolate .isotop .btn .ic svg { width: 20px; height: 20px; }
+body.mobile .topbar .btn:disabled, body.isolate .isotop .btn:disabled { opacity: .35; }
+body.mobile .topbar .btn.active, body.isolate .isotop .btn.active { color: var(--accent); box-shadow: none; }
+body.isolate .isotop .isook { color: var(--accent) !important; background: none !important; }
+body.isolate .isotop .isono { color: var(--text) !important; }
+body.isolate .isotop > * { direction: ltr; }

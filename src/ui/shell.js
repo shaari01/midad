@@ -342,19 +342,34 @@ window.addEventListener('popstate', async () => {
   if (ok === false) history.pushState({ iso: 1 }, '');
 });
 
+/** The isolation page keeps the main top bar's look and order (Ali, 4 Dec,
+ *  from «لقطة»): home with ✕ and ✓ beside it on the left; select, hand,
+ *  lens, undo, redo and preview on the right. One 40px row, 20px icons. */
 export function isoTopBar(app, canvas, stage) {
   let lens;
+  const B = (ic, label, fn, o = {}) => btn(ic, label, fn, { iconOnly: true, title: label, size: 20, ...o });
+  const pan = () => { const a = Iso.active; if (!a) return; if (app.tool === 'pan') app.setTool(a.isoTool || 'select'); else { a.isoTool = app.tool; app.setTool('pan'); } };
+  const sel = () => { const a = Iso.active; if (a?.item?.tool && app.tool !== a.item.tool) app.setTool(a.item.tool); else app.setTool('select'); };
   const bar = h('header', { class: 'isotop' },
-    btn('close', 'تجاهل', () => cancelIsolation(app), { iconOnly: true, class: 'isono', title: 'تجاهل' }),
+    B('home', 'البيت', () => openStart(app), { class: 'homebtn' }),
+    B('close', 'تجاهل', () => cancelIsolation(app), { class: 'isono' }),
+    B('check', 'اعتماد', () => applyIsolation(app), { class: 'isook' }),
     h('span', { class: 'spacer' }),
-    btn('pan', 'تحريك', () => { const a = Iso.active; if (!a) return; if (app.tool === 'pan') app.setTool(a.isoTool || 'select'); else { a.isoTool = app.tool; app.setTool('pan'); } }, { iconOnly: true, tool: 'pan', title: 'تحريك' }),
-    lens = btn('lens', 'عدسة', () => lensPopover(lens, canvas, stage), { iconOnly: true, title: 'عدسة' }),
-    btn('undo', 'تراجع', () => app.undo(), { iconOnly: true, title: 'تراجع' }),
-    btn('redo', 'تقدّم', () => app.redo(), { iconOnly: true, title: 'تقدّم' }),
-    h('span', { class: 'spacer' }),
-    btn('check', 'اعتماد', () => applyIsolation(app), { iconOnly: true, class: 'isook', title: 'اعتماد التغيير والعودة' }));
-  app.on('isolate', (on) => { if (on) Iso.active.isoTool = app.tool; });
-  app.on('tool', (t) => { bar.querySelector('[data-tool="pan"]')?.classList.toggle('active', t === 'pan'); if (Iso.active && t !== 'pan' && t !== 'select') Iso.active.isoTool = t; });
+    B('select', 'تحديد', sel, { tool: 'select' }),
+    B('pan', 'تحريك', pan, { tool: 'pan' }),
+    lens = B('lens', 'عدسة', () => lensPopover(lens, canvas, stage)),
+    B('undo', 'تراجع', () => app.undo(), { class: 'isoundo' }),
+    B('redo', 'تقدّم', () => app.redo(), { class: 'isoredo' }),
+    B('preview', 'معاينة', () => openPreview(app)));
+  const sync = () => {
+    bar.querySelector('[data-tool="pan"]')?.classList.toggle('active', app.tool === 'pan');
+    bar.querySelector('[data-tool="select"]')?.classList.toggle('active', app.tool === 'select');
+    bar.querySelector('.isoundo').disabled = !app.undoStack.length;
+    bar.querySelector('.isoredo').disabled = !app.redoStack.length;
+  };
+  app.on('isolate', (on) => { if (on) Iso.active.isoTool = app.tool; sync(); });
+  app.on('tool', (t) => { sync(); if (Iso.active && t !== 'pan' && t !== 'select') Iso.active.isoTool = t; });
+  app.on('history', sync);
   return bar;
 }
 
