@@ -27,7 +27,7 @@ export function icon(name, size = 26) {
   const src = ICONS[name] || FALLBACK;
   const span = document.createElement('span');
   span.className = 'ic';
-  span.innerHTML = src.replace(/width="24"/, `width="${size}"`).replace(/height="24"/, `height="${size}"`).replace(/stroke-width="2"/, 'stroke-width="1.8"');
+  span.innerHTML = src.replace(/width="24"/, `width="${size}"`).replace(/height="24"/, `height="${size}"`).replace(/stroke-width="2"/, 'stroke-width="1.5"');
   return span;
 }
 
