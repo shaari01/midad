@@ -1,5 +1,6 @@
 // Interface chrome: home menu, tool categories, settings, context menu,
 // clipboard, tooltips and shortcuts.
+import { oneWord } from './uicons.js';
 import { h, btn, icon, toast, openSheet, closeSheet, field, select, pickFile } from './dom.js';
 import { tr, setLang } from './i18n.js';
 import { TOOLS } from '../tools/index.js';
@@ -245,7 +246,7 @@ export function installTooltips() {
     const b = e.target.closest?.('.btn[title], .chip[title]');
     if (!b) return;
     timer = setTimeout(() => {
-      tip = h('div', { class: 'tipbubble' }, b.getAttribute('title'));
+      tip = h('div', { class: 'tipbubble' }, oneWord(b, b.getAttribute('title')));
       document.body.append(tip);
       const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect();
       tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2))}px`;
