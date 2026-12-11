@@ -830,7 +830,8 @@ body.isolate .isotop > * { direction: ltr; }
 
 /* الفهرس الموحد للأيقونات: كل الأيقونات بيضاء رفيعة، والأداة المختارة وحدها بلون التطبيق */
 .btn .ic svg, .cmi .ic svg, .ic svg { stroke-width: 1.5; }
-:root:not([data-theme="light"]) .btn .ic { color: #fff; }
+:where(:root:not([data-theme="light"])) .btn .ic { color: #fff; }
 .btn.active:has(> .ic), .btn.on:has(> .ic), .btn.toggle.active:has(> .ic) { background: transparent; border-color: var(--accent); }
 .btn.active .ic, .btn.on .ic, .btn.toggle.active .ic { color: var(--accent); }
 .btn.primary .ic { color: inherit; }
+:where(:root:not([data-theme="light"])) .strow .ic { color: #fff; }
