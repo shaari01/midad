@@ -121,13 +121,13 @@ export function catItems(app, cat) {
       { id: 'kashida', tool: 'kashida', icon: 'kashida', label: 'مداد', name: 'مداد (تطويل)', hint: 'تطويل بين حرفين بالسحب، أو تقصير', need: 'text', key: 'K',
         cmds: [
           { icon: 'stretchH', label: 'تطويل', tool: 'kashida' },
-          { icon: 'restore', label: 'تقصير', run: (a) => { const o = T(a); if (!o) return; keepAnchor(o, () => { o.kashida = {}; }); a.commit('تقصير'); a.render({ panels: true }); } },
+          { icon: 'restore__kashida', label: 'تقصير', run: (a) => { const o = T(a); if (!o) return; keepAnchor(o, () => { o.kashida = {}; }); a.commit('تقصير'); a.render({ panels: true }); } },
           { icon: 'curve', label: 'انحناء', slider: { min: 0, max: 1.5, step: 0.05, get: (a) => T(a)?.kashidaCurve ?? 0.5, set: (a, v) => { const o = T(a); if (o) o.kashidaCurve = v; } } },
         ] },
       { id: 'letters', tool: 'letters', icon: 'explode', label: 'حروف', name: 'الحروف', hint: 'فك الكلمة، إعادة تجميعها، تحريك كل حرف وتمديده، تبديل شكله', key: 'L', need: 'text|letters',
         cmds: [
-          { icon: 'explode', label: 'فك', tool: 'letters' },
-          { icon: 'restore', label: 'تجميع', sec: ['الحروف الحيّة'] },
+          { icon: 'explode__Ungroup', label: 'فك', tool: 'letters' },
+          { icon: 'restore__Group', label: 'تجميع', sec: ['الحروف الحيّة'] },
           { icon: 'alt', label: 'تبديل', sec: ['أشكال بديلة', 'الحروف الحيّة'] },
         ] },
       { id: 'glyphs', icon: 'letterText', label: 'رموز', name: 'رموز (Glyphs)', hint: 'كل حروف الخط وحركاته، تُدرج كأشكال قابلة للتعديل', direct: () => import('../phase6.js').then((m) => m.openGlyphs(app)) },
