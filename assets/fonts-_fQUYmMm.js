@@ -1,0 +1,1 @@
+export{u as readFontName,d as registerUserFont}from"./fonts-CIr_RymS.js";
